@@ -52,6 +52,7 @@ namespace DeadShotAR
         Texture2D texBoton;
         Material materialRayo;
         Material materialFondo;
+        GameObject fondoGo;
         WebCamTexture texturaCamara;
         bool compatibilidad;
         bool modoGiro;
@@ -146,64 +147,28 @@ namespace DeadShotAR
                 camara.backgroundColor = new Color(0.03f, 0.03f, 0.05f);
             }
 
+            // Luz para que las calaveras se vean sin depender de la escena AR.
+            RenderSettings.ambientLight = new Color(0.35f, 0.32f, 0.4f);
+            if (!FindAnyObjectByType<Light>())
+            {
+                var luzGo = new GameObject("LuzJuego");
+                var luz = luzGo.AddComponent<Light>();
+                luz.type = LightType.Directional;
+                luz.intensity = 1.25f;
+                luz.color = new Color(1f, 0.9f, 0.8f);
+                luzGo.transform.rotation = Quaternion.Euler(50f, -30f, 0f);
+            }
+
             if (SystemInfo.supportsGyroscope)
             {
-                ActivarModoGiro();
-                mensaje = "Gira el teléfono para encontrar las calaveras";
+                modoGiro = true;
+                Input.gyro.enabled = true;
+                Input.gyro.updateInterval = 0.016f;
             }
-            else
-            {
-                mensaje = "Escaneando el entorno...";
-                StartCoroutine(PrepararCamara());
-            }
+
+            mensaje = "Escaneando tu entorno con la cámara...";
             mensajeHasta = 8f;
-        }
-
-        void ActivarModoGiro()
-        {
-            if (modoGiro) return;
-            modoGiro = true;
-            Input.gyro.enabled = true;
-            Input.gyro.updateInterval = 0.016f;
-            CrearSalaVirtual();
-            Debug.Log("[DeadShot AR] Modo giroscopio activado: entorno simulado.");
-        }
-
-        void CrearSalaVirtual()
-        {
-            RenderSettings.ambientLight = new Color(0.32f, 0.28f, 0.38f);
-            RenderSettings.fog = true;
-            RenderSettings.fogColor = new Color(0.04f, 0.04f, 0.07f);
-            RenderSettings.fogDensity = 0.035f;
-
-            var luzGo = new GameObject("LuzSala");
-            var luz = luzGo.AddComponent<Light>();
-            luz.type = LightType.Directional;
-            luz.intensity = 1.1f;
-            luz.color = new Color(1f, 0.9f, 0.78f);
-            luzGo.transform.rotation = Quaternion.Euler(48f, -32f, 0f);
-
-            var suelo = GameObject.CreatePrimitive(PrimitiveType.Plane);
-            suelo.name = "SueloVirtual";
-            suelo.transform.position = new Vector3(0f, -1.25f, 0f);
-            suelo.transform.localScale = new Vector3(6f, 1f, 6f);
-            var matSuelo = new Material(Shader.Find("Standard"));
-            matSuelo.color = new Color(0.22f, 0.2f, 0.26f);
-            matSuelo.mainTexture = CrearTexturaCuadricula();
-            matSuelo.mainTextureScale = new Vector2(12f, 12f);
-            suelo.GetComponent<Renderer>().material = matSuelo;
-
-            for (int i = 0; i < 4; i++)
-            {
-                var pared = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                pared.name = "ParedVirtual";
-                float ang = i * 90f * Mathf.Deg2Rad;
-                pared.transform.position = new Vector3(Mathf.Sin(ang) * 7f, 0.75f, Mathf.Cos(ang) * 7f);
-                pared.transform.rotation = Quaternion.Euler(0f, i * 90f, 0f);
-                pared.transform.localScale = new Vector3(14f, 4f, 0.15f);
-                var mat = new Material(Shader.Find("Standard")) { color = new Color(0.16f, 0.14f, 0.22f) };
-                pared.GetComponent<Renderer>().material = mat;
-            }
+            StartCoroutine(PrepararCamara());
         }
 
         static Texture2D CrearTexturaCuadricula()
@@ -233,9 +198,10 @@ namespace DeadShotAR
                 UnityEngine.Android.Permission.RequestUserPermission(
                     UnityEngine.Android.Permission.Camera);
 #endif
+            Application.RequestUserAuthorization(UserAuthorization.WebCam);
 
-            float espera = 8f;
-            while (espera > 0f && texturaCamara == null)
+            float espera = 10f;
+            while (espera > 0f)
             {
                 WebCamDevice[] dispositivos = WebCamTexture.devices;
                 if (dispositivos.Length > 0)
@@ -247,26 +213,35 @@ namespace DeadShotAR
                     }
                     if (string.IsNullOrEmpty(nombre)) nombre = dispositivos[0].name;
 
-                    texturaCamara = new WebCamTexture(nombre, 1280, 720, 30);
-                    texturaCamara.Play();
-                    CrearFondoCamara();
-                    yield break;
+                    if (texturaCamara == null)
+                    {
+                        // Resolución por defecto: evita fallos en cámaras que no soportan 1280x720.
+                        texturaCamara = new WebCamTexture(nombre);
+                        texturaCamara.Play();
+                    }
+
+                    if (texturaCamara.isPlaying && texturaCamara.width > 0)
+                    {
+                        CrearFondo(texturaCamara);
+                        mensaje = "Ilusión de RA activada con la cámara";
+                        mensajeHasta = 4f;
+                        yield break;
+                    }
                 }
 
                 espera -= Time.deltaTime;
                 yield return null;
             }
 
-            if (texturaCamara == null)
-            {
-                mensaje = "No se pudo activar la cámara. Revisa el permiso.";
-                mensajeHasta = 8f;
-            }
+            // Si la cámara no responde, se muestra un fondo tenue para no dejar pantalla negra.
+            CrearFondo(CrearTexturaCuadricula());
+            mensaje = "Cámara no disponible: revisa el permiso de cámara";
+            mensajeHasta = 8f;
         }
 
-        void CrearFondoCamara()
+        void CrearFondo(Texture textura)
         {
-            if (!camara) return;
+            if (fondoGo || !camara) return;
 
             var quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
             quad.name = "FondoCamara";
@@ -280,9 +255,11 @@ namespace DeadShotAR
             quad.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
             quad.transform.localScale = new Vector3(ancho, alto, 1f);
 
-            materialFondo = new Material(Shader.Find("Unlit/Texture"));
-            materialFondo.mainTexture = texturaCamara;
+            var shader = Shader.Find("Unlit/Texture");
+            materialFondo = new Material(shader ? shader : Shader.Find("Unlit/Color"));
+            materialFondo.mainTexture = textura;
             quad.GetComponent<Renderer>().material = materialFondo;
+            fondoGo = quad;
         }
 
         void ActualizarTexturaCamara()
@@ -650,7 +627,7 @@ namespace DeadShotAR
             {
                 GUI.Box(new Rect(14f, invAlto - 74f, 350f, 44f), "", estiloPanel);
                 GUI.Label(new Rect(24f, invAlto - 70f, 330f, 36f),
-                    modoGiro ? "MODO GIROSCOPIO (SIMULADO)" : "MODO CÁMARA", estiloTexto);
+                    texturaCamara != null ? "ILUSIÓN RA CON CÁMARA" : "MODO CÁMARA", estiloTexto);
             }
 
             GUI.Box(new Rect(invAncho * 0.5f - 330f, invAlto - 74f, 660f, 44f), "", estiloPanel);
