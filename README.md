@@ -14,10 +14,13 @@ flotantes sobre ellas. El jugador les dispara con un toque en la pantalla.
 4. Mueve el teléfono lentamente sobre el suelo o una mesa hasta que aparezca el anillo de superficie.
    Es normal que el indicador cambie entre `AR ACTIVO` y `BUSCANDO PLANOS`: ARCore pierde el
    seguimiento por falta de luz o de textura y lo recupera al volver a apuntar a una superficie.
-5. Aparecerán calaveras flotantes apoyadas en los planos detectados; toca una para lanzarle un hechizo.
-   Cada acierto suma 25 puntos.
-6. Tienes 14 hechizos y 90 segundos. Destruye 8 calaveras para ganar.
-7. Al terminar puedes volver a jugar sin reiniciar la aplicación.
+5. Cada **zona habitable** detectada (plano horizontal con tamaño suficiente) genera una calavera
+   flotante. Toca una para lanzarle un hechizo; cada acierto suma 25 puntos.
+6. Solo hay **una calavera por zona**: si ya existe una allí no aparece otra hasta que la elimines.
+   Si hay otra zona distinta, esa sí puede tener su propia calavera. Al destruir una, su zona queda
+   libre y puede volver a usarse. El HUD muestra `ZONAS n · EN JUEGO n`.
+7. Tienes 14 hechizos y 90 segundos. Destruye 8 calaveras para ganar.
+8. Al terminar puedes volver a jugar sin reiniciar la aplicación.
 
 **No hay modo simulado.** El juego usa exclusivamente la cámara y el seguimiento de ARCore. La sesión
 se escucha de forma continua mediante `ARSession.stateChanged`: un estado `SessionInitializing` con
@@ -26,6 +29,15 @@ el proveedor ni activa una cámara alternativa. En la esquina superior derecha, 
 indicador muestra `AR ACTIVO`, `BUSCANDO PLANOS` o `AR NO ACTIVO`, con el motivo en una segunda línea.
 `ARCoreSettings` está configurado como **Required**, por lo que el manifiesto declara
 `com.google.ar.core` como obligatorio.
+
+El spawn ya no depende de que el jugador apunte a un punto concreto de la pantalla: el juego recorre
+directamente los planos que ARCore tiene en seguimiento y elige puntos dentro de cada uno. La distancia
+mínima entre zonas es de 1,3 m; por eso no se apilan calaveras en el mismo sitio. El cuadro magenta que
+aparecía desplazándose por la parte inferior era la malla de visualización de planos: el material se
+creaba solo en memoria, no se guardaba como asset y la referencia del prefab quedaba vacía
+(`fileID: 0`), así que Unity la pintaba de magenta. Ahora `Assets/Materials/PlanoAR.mat` se guarda
+como asset con `Sprites/Default` (siempre incluido) y color cian semitransparente; el reticle y el
+proyectil usan el mismo shader.
 
 ## Tecnología usada
 
@@ -42,8 +54,8 @@ indicador muestra `AR ACTIVO`, `BUSCANDO PLANOS` o `AR NO ACTIVO`, con el motivo
 | Archivo | Función |
 | --- | --- |
 | `Assets/Scripts/ARSkullGame.cs` | Escucha continua de `ARSession.stateChanged`, búsqueda de planos, aparición de calaveras, disparos, puntuación, temporizador, menús e HUD. |
-| `Assets/Scripts/FloatingSkull.cs` | Movimiento flotante, giro y destrucción de cada calavera. |
-| `Assets/Editor/ARBuild.cs` | Crea la escena, configura Android/ARCore y genera el APK. |
+| `Assets/Scripts/FloatingSkull.cs` | Movimiento flotante, giro, destrucción y liberación de su zona (`PosicionZona`). |
+| `Assets/Editor/ARBuild.cs` | Crea la escena, los materiales visibles (sin magenta), configura Android/ARCore y genera el APK. |
 | `Assets/Scenes/CalaverasAR.unity` | Escena principal: AR Session, XR Origin, cámara AR, reticle y controlador. |
 | `Assets/Models/Calavera.fbx` | Modelo 3D de calavera. |
 | `Entrega/Investigacion_RA_RV.docx` | Investigación de RA y RV entregada con el juego (DOCX solicitado por el alumno; también hay PDF generado desde el mismo contenido). |

@@ -33,6 +33,7 @@ namespace DeadShotAR
         enum EstadoJuego { Cargando, Menu, Jugando, Terminado }
 
         readonly List<FloatingSkull> calaveras = new List<FloatingSkull>();
+        readonly List<Vector3> posicionesCalaveras = new List<Vector3>();
         readonly List<ARRaycastHit> impactosAR = new List<ARRaycastHit>();
 
         EstadoJuego estado;
@@ -95,7 +96,7 @@ namespace DeadShotAR
         void Start()
         {
             materialRayo = new Material(Shader.Find("Sprites/Default"));
-            materialRayo.color = new Color(0.85f, 0.35f, 1f, 1f);
+            materialRayo.color = new Color(0.6f, 1f, 0.9f, 1f);
 
             ProcesarEstado(ARSession.state);
             StartCoroutine(PrepararJuego());
@@ -181,13 +182,14 @@ namespace DeadShotAR
             foreach (var skull in calaveras)
                 if (skull) Destroy(skull.gameObject);
             calaveras.Clear();
+            posicionesCalaveras.Clear();
 
             puntos = 0;
             hechizos = hechizosIniciales;
             generadas = 0;
             destruidas = 0;
             tiempoRestante = duracionPartida;
-            siguienteAparicion = Time.time + Random.Range(2.2f, 3.5f);
+            siguienteAparicion = Time.time + Random.Range(1.2f, 2.0f);
             terminado = false;
             ganado = false;
             mensaje = "Busca las calaveras girando el teléfono";
@@ -206,63 +208,99 @@ namespace DeadShotAR
                     generadas < calaverasTotales)
                 {
                     CrearCalaveraBuscandoPlano();
-                    siguienteAparicion = Time.time + Random.Range(2.2f, 4.2f);
+                    siguienteAparicion = Time.time + Random.Range(1.4f, 2.2f);
                 }
                 yield return null;
             }
         }
 
+        /// <summary>
+        /// Busca una "zona habitable": un plano horizontal real detectado por ARCore
+        /// con tamaño suficiente. Solo se crea una calavera por zona: si ya hay una
+        /// allí no se repite hasta que el jugador la elimine. Las demás zonas siguen
+        /// disponibles aunque una esté ocupada.
+        /// </summary>
         void CrearCalaveraBuscandoPlano()
         {
-            Vector3 posicion = Vector3.zero;
-            bool encontrado = false;
+            var candidatas = new List<Vector3>();
 
-            // Preferimos apoyar la calavera en un plano real detectado por ARCore.
+            // 1) Puntos sobre los planos detectados por ARCore.
+            if (planeManager != null && camara != null)
+            {
+                foreach (var plano in planeManager.trackables)
+                {
+                    if (plano.trackingState != TrackingState.Tracking) continue;
+                    if (plano.alignment != PlaneAlignment.HorizontalUp &&
+                        plano.alignment != PlaneAlignment.HorizontalDown) continue;
+                    if (plano.extents.x < 0.22f || plano.extents.y < 0.22f) continue;
+
+                    for (int i = 0; i < 4; i++)
+                    {
+                        var local = new Vector3(
+                            Random.Range(-plano.extents.x * 0.6f, plano.extents.x * 0.6f),
+                            0f,
+                            Random.Range(-plano.extents.y * 0.6f, plano.extents.y * 0.6f));
+                        candidatas.Add(plano.transform.TransformPoint(local));
+                    }
+                }
+            }
+
+            // 2) Impactos de raycast sobre esos planos desde la pantalla.
             if (raycastManager != null && camara != null)
             {
-                for (int i = 0; i < 18 && !encontrado; i++)
+                for (int i = 0; i < 12; i++)
                 {
                     Vector2 punto = new Vector2(
-                        Random.Range(Screen.width * 0.14f, Screen.width * 0.86f),
-                        Random.Range(Screen.height * 0.18f, Screen.height * 0.82f));
-
+                        Random.Range(Screen.width * 0.15f, Screen.width * 0.85f),
+                        Random.Range(Screen.height * 0.2f, Screen.height * 0.8f));
                     impactosAR.Clear();
                     if (raycastManager.Raycast(punto, impactosAR, TrackableType.PlaneWithinPolygon) &&
                         impactosAR.Count > 0)
-                    {
-                        Vector3 candidata = impactosAR[0].pose.position;
-                        float dist = Vector3.Distance(candidata, camara.transform.position);
-                        if (dist > 0.8f && dist < 7f && !PosicionMuyCercana(candidata, 1.3f))
-                        {
-                            posicion = candidata;
-                            encontrado = true;
-                        }
-                    }
+                        candidatas.Add(impactosAR[0].pose.position);
                 }
             }
 
-            // Si todavía no hay planos estables, usamos el espacio del mundo de
-            // ARCore alrededor de la cámara (nunca una cámara simulada).
-            if (!encontrado && camara != null)
+            // Mezclamos para no usar siempre el mismo plano.
+            for (int i = candidatas.Count - 1; i > 0; i--)
+            {
+                int j = Random.Range(0, i + 1);
+                Vector3 temporal = candidatas[i];
+                candidatas[i] = candidatas[j];
+                candidatas[j] = temporal;
+            }
+
+            foreach (var candidata in candidatas)
+            {
+                float dist = Vector3.Distance(candidata, camara.transform.position);
+                if (dist < 0.8f || dist > 6f) continue;
+                if (ZonaOcupada(candidata)) continue;
+                InstanciarCalavera(candidata);
+                return;
+            }
+
+            // Si aún no hay planos, usamos una zona frente a la cámara dentro del
+            // mundo de ARCore. La comprobación de ocupación evita duplicados.
+            if (candidatas.Count == 0 && camara != null)
             {
                 Vector3 adelante = ObtenerAdelante();
-                for (int i = 0; i < 16 && !encontrado; i++)
+                for (int i = 0; i < 8; i++)
                 {
-                    float angulo = Random.Range(0f, 360f);
-                    float radio = Random.Range(1.5f, 3.4f);
+                    float angulo = Random.Range(-45f, 45f);
                     Vector3 candidata = camara.transform.position
-                                        + Quaternion.AngleAxis(angulo, Vector3.up) * adelante * radio;
-                    candidata.y = camara.transform.position.y + Random.Range(-0.7f, 0.7f);
-
-                    if (!PosicionMuyCercana(candidata, 1.5f))
-                    {
-                        posicion = candidata;
-                        encontrado = true;
-                    }
+                                        + Quaternion.AngleAxis(angulo, Vector3.up) * adelante * Random.Range(1.6f, 3f);
+                    candidata.y = camara.transform.position.y - 0.5f;
+                    if (ZonaOcupada(candidata)) continue;
+                    InstanciarCalavera(candidata);
+                    return;
                 }
             }
+        }
 
-            if (encontrado) InstanciarCalavera(posicion);
+        bool ZonaOcupada(Vector3 posicion)
+        {
+            foreach (var anterior in posicionesCalaveras)
+                if (Vector3.Distance(anterior, posicion) < 1.3f) return true;
+            return false;
         }
 
         Vector3 ObtenerAdelante()
@@ -271,16 +309,6 @@ namespace DeadShotAR
             adelante.y = 0f;
             if (adelante.sqrMagnitude < 0.01f) adelante = Vector3.forward;
             return adelante.normalized;
-        }
-
-        bool PosicionMuyCercana(Vector3 candidata, float distanciaMinima)
-        {
-            foreach (var skull in calaveras)
-            {
-                if (skull && Vector3.Distance(skull.transform.position, candidata) < distanciaMinima)
-                    return true;
-            }
-            return false;
         }
 
         void InstanciarCalavera(Vector3 posicion)
@@ -309,6 +337,9 @@ namespace DeadShotAR
             modelo.transform.position += contenedor.transform.position - b.center;
 
             calaveras.Add(script);
+            // Guardamos la misma posición que FloatingSkull usa como base, para
+            // liberar exactamente esa zona cuando la calavera sea destruida.
+            posicionesCalaveras.Add(contenedor.transform.position);
             generadas++;
         }
 
@@ -402,7 +433,7 @@ namespace DeadShotAR
                 if (skull == null || skull.Impactado) continue;
 
                 Vector3 destino = hit.point;
-                StartCoroutine(MostrarRayo(camara.transform.position + camara.transform.forward * 0.25f, destino));
+                StartCoroutine(MostrarRayo(camara.transform.position + camara.transform.forward * 0.7f, destino));
                 skull.RecibirDisparo();
                 return;
             }
@@ -415,7 +446,7 @@ namespace DeadShotAR
             var bola = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             bola.name = "Hechizo";
             Destroy(bola.GetComponent<Collider>());
-            bola.transform.localScale = Vector3.one * 0.09f;
+            bola.transform.localScale = Vector3.one * 0.045f;
             if (materialRayo) bola.GetComponent<Renderer>().material = materialRayo;
 
             float duracion = 0.13f;
@@ -433,6 +464,7 @@ namespace DeadShotAR
         {
             if (estado != EstadoJuego.Jugando || terminado) return;
             calaveras.Remove(skull);
+            posicionesCalaveras.Remove(skull.PosicionZona);
             destruidas++;
             puntos += 25;
             mensaje = "¡Calavera destruida! +25";
@@ -630,6 +662,11 @@ namespace DeadShotAR
             GUI.Label(new Rect(26f, 50f, 390f, 30f),
                 "CALAVERAS " + destruidas + "/" + calaverasTotales +
                 "     TIEMPO " + Mathf.CeilToInt(tiempoRestante) + "s", estiloTexto);
+
+            int zonas = planeManager == null ? 0 : planeManager.trackables.count;
+            GUI.Box(new Rect(14f, 94f, 330f, 34f), "", estiloPanel);
+            GUI.Label(new Rect(24f, 98f, 310f, 28f),
+                "ZONAS " + zonas + "  ·  EN JUEGO " + calaveras.Count, estiloTexto);
 
             GUI.color = new Color(1f, 1f, 1f, 0.8f);
             GUI.DrawTexture(new Rect(invAncho * 0.5f - 2f, invAlto * 0.5f - 2f, 4f, 4f),

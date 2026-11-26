@@ -201,7 +201,12 @@ namespace DeadShotAR.Editor
             reticle.name = "Reticle";
             UnityEngine.Object.DestroyImmediate(reticle.GetComponent<Collider>());
             reticle.transform.localScale = new Vector3(0.22f, 0.006f, 0.22f);
-            var matReticle = new Material(Shader.Find("Unlit/Color")) { color = new Color(0.5f, 1f, 0.9f, 1f) };
+            // Sprites/Default siempre está incluido; Unlit/Color puede ser
+            // eliminado por el stripping y entonces Unity pinta el objeto de magenta.
+            var matReticle = new Material(Shader.Find("Sprites/Default"))
+            {
+                color = new Color(0.5f, 1f, 0.9f, 0.85f)
+            };
             reticle.GetComponent<Renderer>().sharedMaterial = matReticle;
             reticle.SetActive(false);
 
@@ -226,7 +231,27 @@ namespace DeadShotAR.Editor
         static GameObject CrearPrefabPlano()
         {
             const string ruta = "Assets/Prefabs/PlanoAR.prefab";
+            const string rutaMaterial = "Assets/Materials/PlanoAR.mat";
             Directory.CreateDirectory("Assets/Prefabs");
+            Directory.CreateDirectory("Assets/Materials");
+
+            // El material DEBE ser un asset. Si se crea solo en memoria, al guardar
+            // el prefab la referencia queda en fileID:0 y Unity pinta la malla del
+            // plano de magenta (el cuadro que se desplazaba por la pantalla).
+            var shader = Shader.Find("Sprites/Default");
+            if (!shader) shader = Shader.Find("Standard");
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(rutaMaterial);
+            if (!mat)
+            {
+                mat = new Material(shader) { name = "PlanoAR" };
+                AssetDatabase.CreateAsset(mat, rutaMaterial);
+            }
+            else
+            {
+                mat.shader = shader;
+            }
+            mat.color = new Color(0.35f, 0.85f, 1f, 0.18f);
+            EditorUtility.SetDirty(mat);
 
             var go = new GameObject("PlanoAR");
             go.AddComponent<ARPlane>();
@@ -234,14 +259,10 @@ namespace DeadShotAR.Editor
             var meshRenderer = go.AddComponent<MeshRenderer>();
             go.AddComponent<ARPlaneMeshVisualizer>();
             go.AddComponent<MeshCollider>();
-
-            var mat = new Material(Shader.Find("Unlit/Transparent"))
-            {
-                color = new Color(0.35f, 0.85f, 1f, 0.22f)
-            };
             meshRenderer.sharedMaterial = mat;
 
             var prefab = PrefabUtility.SaveAsPrefabAsset(go, ruta);
+            AssetDatabase.SaveAssets();
             UnityEngine.Object.DestroyImmediate(go);
             return prefab;
         }

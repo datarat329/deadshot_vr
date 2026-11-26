@@ -16,6 +16,9 @@ namespace DeadShotAR
 
         public bool Impactado => impactado;
 
+        /// <summary>Posición de la zona donde se creó; se libera al destruir la calavera.</summary>
+        public Vector3 PosicionZona => posicionBase;
+
         public void Configurar(ARSkullGame juegoReferencia, Vector3 posicion, float faseInicial)
         {
             juego = juegoReferencia;
