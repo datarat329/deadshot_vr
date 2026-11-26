@@ -10,6 +10,7 @@ obj/
 *.slnx
 apk-build.log
 import.log
+compile-check.log
 Builds/
 .utmp/
 *.zip
