@@ -24,6 +24,8 @@ la cámara como modo de prueba, así que la lógica se puede revisar sin disposi
 - AR Foundation 6.7.1 + Google ARCore XR Plugin 6.7.1
 - XR Plug-in Management (proveedor ARCore activado para Android)
 - IL2CPP, ARM64, OpenGL ES 3, orientación vertical
+- Compilación en modo Development (la instalación local del módulo Android solo incluye las
+  bibliotecas estáticas IL2CPP de la variante Development)
 - Interfaz dibujada con IMGUI (sin dependencia de Canvas)
 
 ## Estructura del código
@@ -35,7 +37,7 @@ la cámara como modo de prueba, así que la lógica se puede revisar sin disposi
 | `Assets/Editor/ARBuild.cs` | Crea la escena, configura Android/ARCore y genera el APK. |
 | `Assets/Scenes/CalaverasAR.unity` | Escena principal: AR Session, XR Origin, cámara AR, reticle y controlador. |
 | `Assets/Models/Calavera.fbx` | Modelo 3D de calavera. |
-| `Entrega/Investigacion_RA_RV.pdf` | Investigación de RA y RV entregada con el juego. |
+| `Entrega/Investigacion_RA_RV.docx` | Investigación de RA y RV entregada con el juego (DOCX solicitado por el alumno; también hay PDF generado desde el mismo contenido). |
 
 ## Compilar de nuevo
 
@@ -54,5 +56,5 @@ El resultado queda en `Builds/DeadShotAR.apk` junto a `build-result.txt`.
 ## Entrega
 
 - Código: repositorio público de GitHub.
-- Investigación: `Entrega/Investigacion_RA_RV.pdf`.
+- Investigación: `Entrega/Investigacion_RA_RV.docx`.
 - Juego publicado: enlace de itch.io con el APK.

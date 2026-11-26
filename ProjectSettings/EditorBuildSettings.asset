@@ -4,5 +4,11 @@
 EditorBuildSettings:
   m_ObjectHideFlags: 0
   serializedVersion: 2
-  m_Scenes: []
-  m_configObjects: {}
+  m_Scenes:
+  - enabled: 1
+    path: Assets/Scenes/CalaverasAR.unity
+    guid: 99d454dbb5df9a343b6a639e6ce63411
+  m_configObjects:
+    UnityEditor.XR.ARCore.ARCoreSettings: {fileID: 11400000, guid: 3107d8b359368db46b27864b2333b398, type: 2}
+    com.unity.xr.arfoundation.simulation_settings: {fileID: 11400000, guid: a00bded56844082489e6fe02181ced3a, type: 2}
+    com.unity.xr.management.loader_settings: {fileID: 11400000, guid: b7708da45bf06ef4e8929586197dc2ff, type: 2}

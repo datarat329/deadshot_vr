@@ -2,6 +2,8 @@ using System;
 using System.IO;
 using Unity.XR.CoreUtils;
 using UnityEditor;
+using UnityEditor.Android;
+using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
 using UnityEditor.SceneManagement;
 using UnityEditor.XR.Management;
@@ -32,20 +34,22 @@ namespace DeadShotAR.Editor
             string informePath = Path.Combine(raiz, "Builds", "build-result.txt");
             Directory.CreateDirectory(Path.GetDirectoryName(apk));
 
+            Debug.Log("[DeadShot AR] Cambiando a Android...");
+            EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.Android, BuildTarget.Android);
+
             Debug.Log("[DeadShot AR] Configurando Android...");
             ConfigurarAndroid();
             HabilitarARCore();
             GenerarEscena();
-
-            Debug.Log("[DeadShot AR] Cambiando a Android...");
-            EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.Android, BuildTarget.Android);
 
             var opciones = new BuildPlayerOptions
             {
                 scenes = new[] { Escena },
                 locationPathName = apk,
                 target = BuildTarget.Android,
-                options = BuildOptions.None
+                // La instalación actual del módulo Android solo trae las librerías
+                // estáticas IL2CPP de la variante Development; Release está incompleta.
+                options = BuildOptions.Development
             };
 
             Debug.Log("[DeadShot AR] Compilando APK en " + apk);
@@ -65,11 +69,46 @@ namespace DeadShotAR.Editor
 
         static void ConfigurarAndroid()
         {
+            // Unity 6 permite indicar las herramientas externas desde código.
+            // Se usan las variables de entorno o la ruta estándar de Android SDK.
+            string sdk = Environment.GetEnvironmentVariable("ANDROID_HOME");
+            if (string.IsNullOrEmpty(sdk)) sdk = Environment.GetEnvironmentVariable("ANDROID_SDK_ROOT");
+            if (string.IsNullOrEmpty(sdk))
+                sdk = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Android", "Sdk");
+            if (Directory.Exists(sdk))
+            {
+                AndroidExternalToolsSettings.sdkRootPath = sdk;
+                EditorPrefs.SetString("AndroidSdkRoot", sdk);
+                string ndkPadre = Path.Combine(sdk, "ndk");
+                if (Directory.Exists(ndkPadre))
+                {
+                    var versiones = Directory.GetDirectories(ndkPadre);
+                    string elegido = System.Array.Find(versiones,
+                        v => v.Contains("27.2.12479018"));
+                    if (string.IsNullOrEmpty(elegido) && versiones.Length > 0) elegido = versiones[0];
+                    if (!string.IsNullOrEmpty(elegido))
+                    {
+                        AndroidExternalToolsSettings.ndkRootPath = elegido;
+                        EditorPrefs.SetString("AndroidNdkRoot", elegido);
+                    }
+                }
+            }
+
+            string jdk = Environment.GetEnvironmentVariable("JAVA_HOME");
+            if (!string.IsNullOrEmpty(jdk) && Directory.Exists(jdk))
+            {
+                AndroidExternalToolsSettings.jdkRootPath = jdk;
+                EditorPrefs.SetString("JdkPath", jdk);
+            }
+
+            Debug.Log("[DeadShot AR] SDK=" + AndroidExternalToolsSettings.sdkRootPath +
+                      " | JDK=" + AndroidExternalToolsSettings.jdkRootPath);
+
             PlayerSettings.companyName = "DeadShot AR";
             PlayerSettings.productName = "DeadShot AR - Cazador de Calaveras";
             PlayerSettings.bundleVersion = "1.0";
             PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, "com.deadshot.ar");
-            PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel24;
+            PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel26;
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
             PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
             PlayerSettings.SetGraphicsAPIs(BuildTarget.Android, new[] { GraphicsDeviceType.OpenGLES3 });

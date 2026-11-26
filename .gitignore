@@ -10,3 +10,4 @@ obj/
 *.slnx
 apk-build.log
 import.log
+Builds/
