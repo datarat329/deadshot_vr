@@ -67,6 +67,23 @@ También se puede usar el menú `DeadShot AR > Generar escena y compilar APK` de
 El resultado queda en `Builds/DeadShot.apk` junto a `build-result.txt`. El nombre instalable de la
 aplicación también es `DeadShot`.
 
+## Verificación limpia de ARCore
+
+Para comprobar si ARCore arranca en un dispositivo sin ninguna lógica del juego:
+
+```powershell
+& 'C:\Program Files\Unity\Hub\Editor\6000.6.4f1\Editor\Unity.exe' `
+  -batchmode -quit -projectPath 'E:\DeadShotAR' `
+  -executeMethod 'DeadShotAR.Editor.ARDiagnosticoBuild.Build' `
+  -logFile 'E:\DeadShotAR\diag-build.log'
+```
+
+Genera `Builds/DeadShot_Diagnostico.apk` (paquete `com.deadshot.diag`, para poder instalarlo junto
+al juego). Fuerza ARCore como obligatorio, elimina el loader de simulación, muestra `ARSession.state`,
+`ARSession.notTrackingReason`, el loader activo, el permiso de cámara, los planos detectados y un
+historial de cambios de estado. No usa WebCamTexture, giroscopio ni shaders propios. Al terminar,
+el script restaura la configuración ARCore original del proyecto.
+
 ## Entrega
 
 - Código: repositorio público de GitHub.

@@ -9,6 +9,7 @@ obj/
 *.sln
 *.slnx
 apk-build.log
+diag-build.log
 import.log
 compile-check.log
 Builds/
