@@ -115,44 +115,6 @@ namespace DeadShotAR.Editor
             PlayerSettings.defaultInterfaceOrientation = UIOrientation.Portrait;
             PlayerSettings.allowedAutorotateToLandscapeLeft = false;
             PlayerSettings.allowedAutorotateToLandscapeRight = false;
-
-            CrearMaterialCamara();
-        }
-
-        /// <summary>
-        /// El material vive en Resources para que el shader de cámara no sea
-        /// eliminado al compilar y pueda cargarse desde el juego.
-        /// </summary>
-        static void CrearMaterialCamara()
-        {
-            const string ruta = "Assets/Resources/CameraFeed.mat";
-            const string nombreShader = "DeadShot/CameraFeed";
-
-            var shader = Shader.Find(nombreShader);
-            if (!shader)
-            {
-                Debug.LogError("[DeadShot] No se encontró el shader " + nombreShader);
-                return;
-            }
-
-            Directory.CreateDirectory("Assets/Resources");
-            var material = AssetDatabase.LoadAssetAtPath<Material>(ruta);
-            if (!material)
-            {
-                material = new Material(shader) { name = "CameraFeed" };
-                AssetDatabase.CreateAsset(material, ruta);
-            }
-            else
-            {
-                material.shader = shader;
-            }
-
-            material.SetFloat("_Rotation", 0f);
-            material.SetFloat("_MirrorY", 0f);
-            material.SetVector("_Scale", new Vector4(1f, 1f, 0f, 0f));
-            material.SetVector("_Offset", new Vector4(0f, 0f, 0f, 0f));
-            EditorUtility.SetDirty(material);
-            AssetDatabase.SaveAssets();
         }
 
         static void HabilitarARCore()
@@ -183,10 +145,12 @@ namespace DeadShotAR.Editor
                 EditorUtility.SetDirty(general);
             }
 
-            // ARCore opcional: el APK se instala también en teléfonos que no tienen
-            // Google Play Services for AR. En ese caso el juego usa el modo compatible.
+            // ARCore obligatorio: DeadShot es un juego de RA real, no una ilusión
+            // con cámara. Así el manifiesto declara com.google.ar.core como required
+            // y nunca se activa una ruta simulada.
             var ajustesARCore = UnityEditor.XR.ARCore.ARCoreSettings.GetOrCreateSettings();
-            ajustesARCore.requirement = UnityEditor.XR.ARCore.ARCoreSettings.Requirement.Optional;
+            ajustesARCore.requirement = UnityEditor.XR.ARCore.ARCoreSettings.Requirement.Required;
+            ajustesARCore.depth = UnityEditor.XR.ARCore.ARCoreSettings.Requirement.Optional;
             EditorUtility.SetDirty(ajustesARCore);
 
             bool asignado = XRPackageMetadataStore.IsLoaderAssigned(typeof(ARCoreLoader).FullName, BuildTargetGroup.Android);

@@ -3,14 +3,14 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.XR.ARFoundation;
 using UnityEngine.XR.ARSubsystems;
-using UnityEngine.XR.Management;
 
 namespace DeadShotAR
 {
     /// <summary>
-    /// DeadShot: escanea el entorno con ARCore cuando está disponible y coloca
-    /// calaveras flotantes que se destruyen tocándolas. En equipos sin ARCore
-    /// usa la cámara real y el giroscopio para crear una ilusión de RA.
+    /// DeadShot: juego de disparos en realidad aumentada con ARCore/AR Foundation.
+    /// Escanea el entorno, detecta planos y coloca calaveras flotantes que se
+    /// destruyen tocándolas. La sesión se escucha de forma continua: una pérdida
+    /// temporal de seguimiento por falta de luz o de textura NO desactiva ARCore.
     /// </summary>
     public class ARSkullGame : MonoBehaviour
     {
@@ -38,11 +38,9 @@ namespace DeadShotAR
         EstadoJuego estado;
         string estadoCarga = "Preparando DeadShot...";
         string estadoARDetalle = "Sin verificar";
-        bool arReal;
-        bool compatibilidad;
-        bool camaraLista;
-        bool permisoCamara;
-        bool modoGiro;
+        bool arActivo;
+        NotTrackingReason motivoAR = NotTrackingReason.None;
+        float ultimoCambioAR;
 
         int puntos;
         int hechizos;
@@ -67,13 +65,6 @@ namespace DeadShotAR
         Texture2D texPanel;
         Texture2D texBoton;
         Material materialRayo;
-        Material materialFondo;
-        GameObject fondoGo;
-        WebCamTexture texturaCamara;
-        int anchoTextura;
-        int altoTextura;
-        float anguloCamara;
-        bool espejoCamara;
 
         void Awake()
         {
@@ -91,364 +82,92 @@ namespace DeadShotAR
             InicializarEstilos();
         }
 
+        void OnEnable()
+        {
+            ARSession.stateChanged += AlCambiarEstado;
+        }
+
+        void OnDisable()
+        {
+            ARSession.stateChanged -= AlCambiarEstado;
+        }
+
         void Start()
         {
-            estado = EstadoJuego.Cargando;
             materialRayo = new Material(Shader.Find("Sprites/Default"));
             materialRayo.color = new Color(0.85f, 0.35f, 1f, 1f);
 
+            ProcesarEstado(ARSession.state);
             StartCoroutine(PrepararJuego());
         }
 
         /// <summary>
-        /// Prepara sensores y cámara antes de mostrar el menú. La partida no empieza
-        /// hasta que el jugador pulsa Iniciar, así que el cronómetro no corre mientras
-        /// se muestra la pantalla de carga.
+        /// Escucha continua de la sesión AR. Un cambio a SessionInitializing por
+        /// InsufficientLight o InsufficientFeatures es normal: solo mostramos una
+        /// pista al jugador, nunca cambiamos de modo ni detenemos ARCore.
         /// </summary>
+        void AlCambiarEstado(ARSessionStateChangedEventArgs e)
+        {
+            ProcesarEstado(e.state);
+        }
+
+        void ProcesarEstado(ARSessionState estadoAR)
+        {
+            motivoAR = ARSession.notTrackingReason;
+            ultimoCambioAR = Time.timeSinceLevelLoad;
+
+            switch (estadoAR)
+            {
+                case ARSessionState.SessionTracking:
+                    arActivo = true;
+                    estadoARDetalle = "Seguimiento activo";
+                    if (estado == EstadoJuego.Cargando) estadoCarga = "ARCore listo";
+                    break;
+
+                case ARSessionState.SessionInitializing:
+                    arActivo = false;
+                    estadoARDetalle = "Buscando superficies · " + motivoAR;
+                    if (estado == EstadoJuego.Cargando) estadoCarga = "Escaneando el entorno...";
+                    break;
+
+                case ARSessionState.Unsupported:
+                    arActivo = false;
+                    estadoARDetalle = "ARCore no soportado";
+                    if (estado == EstadoJuego.Cargando) estadoCarga = "ARCore no disponible";
+                    break;
+
+                default:
+                    arActivo = false;
+                    estadoARDetalle = "Sesión AR: " + estadoAR;
+                    if (estado == EstadoJuego.Cargando) estadoCarga = "Iniciando ARCore...";
+                    break;
+            }
+
+            Debug.Log("[DeadShot] AR: " + estadoAR + " | motivo " + motivoAR);
+        }
+
         IEnumerator PrepararJuego()
         {
             yield return new WaitForSeconds(0.5f);
 
-            // ARCore no puede iniciar la cámara sin el permiso concedido antes.
-            estadoCarga = "Solicitando permiso de cámara...";
-            yield return StartCoroutine(SolicitarPermisoCamara());
-
-            estadoCarga = "Consultando compatibilidad con ARCore...";
-            yield return StartCoroutine(VerificarARCore());
-
-            estadoCarga = "Detectando realidad aumentada...";
-            yield return StartCoroutine(DetectarAR());
-
-            if (!arReal)
+            // Esperamos con calma a que ARCore estabilice el seguimiento. En un
+            // Samsung S20 Ultra puede alternar entre SessionTracking y
+            // SessionInitializing mientras escanea; eso es normal y esperamos.
+            float espera = 20f;
+            while (espera > 0f &&
+                   ARSession.state != ARSessionState.SessionTracking &&
+                   ARSession.state != ARSessionState.Unsupported)
             {
-                estadoCarga = "Preparando la cámara del dispositivo...";
-                ActivarCompatibilidad();
-                yield return StartCoroutine(PrepararCamara());
-            }
-            else
-            {
-                camaraLista = true;
-                estadoCarga = "AR real detectado";
+                estadoARDetalle = "Sesión AR: " + ARSession.state +
+                                  " · " + ARSession.notTrackingReason;
+                espera -= Time.deltaTime;
+                yield return null;
             }
 
+            ProcesarEstado(ARSession.state);
+            estadoCarga = "Listo";
             yield return new WaitForSeconds(0.4f);
             estado = EstadoJuego.Menu;
-        }
-
-        IEnumerator SolicitarPermisoCamara()
-        {
-#if UNITY_ANDROID && !UNITY_EDITOR
-            const string permiso = UnityEngine.Android.Permission.Camera;
-            if (!UnityEngine.Android.Permission.HasUserAuthorizedPermission(permiso))
-            {
-                UnityEngine.Android.Permission.RequestUserPermission(permiso);
-                float espera = 15f;
-                while (!UnityEngine.Android.Permission.HasUserAuthorizedPermission(permiso) && espera > 0f)
-                {
-                    espera -= Time.deltaTime;
-                    yield return null;
-                }
-            }
-            permisoCamara = UnityEngine.Android.Permission.HasUserAuthorizedPermission(permiso);
-#else
-            Application.RequestUserAuthorization(UserAuthorization.WebCam);
-            permisoCamara = true;
-#endif
-            estadoARDetalle = permisoCamara ? "Permiso de cámara concedido" : "Permiso de cámara denegado";
-            yield break;
-        }
-
-        IEnumerator VerificarARCore()
-        {
-            estadoARDetalle = "Consultando ARCore...";
-#pragma warning disable CS0618
-            yield return StartCoroutine(ARSession.CheckAvailability());
-#pragma warning restore CS0618
-            estadoARDetalle = "ARCore: " + ARSession.state;
-        }
-
-        IEnumerator DetectarAR()
-        {
-            yield return new WaitForSeconds(1f);
-
-            float espera = 6f;
-            while (espera > 0f)
-            {
-                var estadoAR = ARSession.state;
-                estadoARDetalle = "Sesión AR: " + estadoAR +
-                                  (estadoAR == ARSessionState.SessionInitializing
-                                      ? " (" + ARSession.notTrackingReason + ")"
-                                      : "");
-                if (estadoAR == ARSessionState.Unsupported)
-                    yield break;
-
-                // En cuanto ARCore está siguiendo, usamos su propia cámara, aunque
-                // todavía no haya detectado planos. Así no se cae al modo WebCamTexture.
-                if (estadoAR == ARSessionState.SessionTracking)
-                {
-                    arReal = true;
-                    yield break;
-                }
-
-                espera -= Time.deltaTime;
-                yield return null;
-            }
-
-            estadoARDetalle = "Sesión AR: " + ARSession.state + " | sin seguimiento";
-        }
-
-        void ActivarCompatibilidad()
-        {
-            if (compatibilidad) return;
-            compatibilidad = true;
-            Debug.Log("[DeadShot] ARCore no disponible: se activa ilusión de RA con cámara y giroscopio.");
-
-            if (sesionAR) sesionAR.enabled = false;
-            if (planeManager) planeManager.enabled = false;
-            if (raycastManager) raycastManager.enabled = false;
-            if (reticle) reticle.SetActive(false);
-
-            if (camara)
-            {
-                var fondo = camara.GetComponent<ARCameraBackground>();
-                if (fondo) fondo.enabled = false;
-                var gestor = camara.GetComponent<ARCameraManager>();
-                if (gestor) gestor.enabled = false;
-                var pose = camara.GetComponent<ARPoseDriver>();
-                if (pose) pose.enabled = false;
-
-                camara.clearFlags = CameraClearFlags.SolidColor;
-                camara.backgroundColor = new Color(0.03f, 0.03f, 0.05f);
-            }
-
-            // ARCore puede mantener el permiso exclusivo de la cámara aunque sus
-            // componentes estén desactivados. Hay que liberar el loader antes de
-            // abrir WebCamTexture, si no la imagen queda negra.
-            LiberarLoaderAR();
-
-            RenderSettings.ambientLight = new Color(0.35f, 0.32f, 0.4f);
-            if (!FindAnyObjectByType<Light>())
-            {
-                var luzGo = new GameObject("LuzJuego");
-                var luz = luzGo.AddComponent<Light>();
-                luz.type = LightType.Directional;
-                luz.intensity = 1.25f;
-                luz.color = new Color(1f, 0.9f, 0.8f);
-                luzGo.transform.rotation = Quaternion.Euler(50f, -30f, 0f);
-            }
-
-            if (SystemInfo.supportsGyroscope)
-            {
-                modoGiro = true;
-                Input.gyro.enabled = true;
-                Input.gyro.updateInterval = 0.016f;
-            }
-        }
-
-        static void LiberarLoaderAR()
-        {
-            var general = XRGeneralSettings.Instance;
-            var manager = general != null ? general.Manager : null;
-            if (manager == null || !manager.isInitializationComplete) return;
-
-            try
-            {
-                manager.DeinitializeLoader();
-                Debug.Log("[DeadShot] Loader de ARCore liberado antes de usar WebCamTexture.");
-            }
-            catch (System.Exception e)
-            {
-                Debug.LogWarning("[DeadShot] No se pudo liberar el loader de ARCore: " + e.Message);
-            }
-        }
-
-        IEnumerator PrepararCamara()
-        {
-            camaraLista = false;
-
-            yield return StartCoroutine(SolicitarPermisoCamara());
-            if (!permisoCamara)
-            {
-                estadoCarga = "Permiso de cámara denegado";
-                CrearFondo(CrearTexturaCuadricula());
-                yield break;
-            }
-
-            estadoCarga = "Abriendo la cámara...";
-            float espera = 12f;
-            while (espera > 0f)
-            {
-                WebCamDevice[] dispositivos = WebCamTexture.devices;
-                if (dispositivos.Length > 0)
-                {
-                    if (texturaCamara == null)
-                    {
-                        string nombre = null;
-                        foreach (var dispositivo in dispositivos)
-                        {
-                            if (!dispositivo.isFrontFacing) { nombre = dispositivo.name; break; }
-                        }
-                        if (string.IsNullOrEmpty(nombre)) nombre = dispositivos[0].name;
-
-                        // Sin resolución forzada: algunos teléfonos solo entregan
-                        // el tamaño nativo y fallan si se pide 1280x720.
-                        texturaCamara = new WebCamTexture(nombre);
-                        texturaCamara.Play();
-                    }
-
-                    if (texturaCamara.isPlaying && texturaCamara.width > 0)
-                    {
-                        CrearFondo(texturaCamara);
-                        camaraLista = true;
-                        estadoCarga = "Cámara lista";
-                        Debug.Log("[DeadShot] WebCamTexture activa: " +
-                                  texturaCamara.width + "x" + texturaCamara.height);
-                        yield break;
-                    }
-                }
-
-                espera -= Time.deltaTime;
-                yield return null;
-            }
-
-            estadoCarga = "No se pudo mostrar la cámara";
-            CrearFondo(CrearTexturaCuadricula());
-        }
-
-        /// <summary>Botón del menú para volver a intentarlo tras conceder el permiso.</summary>
-        public void ReintentarCamara()
-        {
-            if (texturaCamara != null)
-            {
-                texturaCamara.Stop();
-                Destroy(texturaCamara);
-                texturaCamara = null;
-            }
-            anchoTextura = 0;
-            altoTextura = 0;
-            StartCoroutine(PrepararCamara());
-        }
-
-        static Texture2D CrearTexturaCuadricula()
-        {
-            var tex = new Texture2D(64, 64);
-            var pixeles = new Color[64 * 64];
-            for (int y = 0; y < 64; y++)
-            {
-                for (int x = 0; x < 64; x++)
-                {
-                    pixeles[y * 64 + x] = (x < 3 || y < 3)
-                        ? new Color(0.55f, 0.45f, 0.7f)
-                        : new Color(0.16f, 0.15f, 0.2f);
-                }
-            }
-            tex.SetPixels(pixeles);
-            tex.Apply();
-            tex.wrapMode = TextureWrapMode.Repeat;
-            return tex;
-        }
-
-        void CrearFondo(Texture textura)
-        {
-            if (!camara || textura == null) return;
-
-            if (!fondoGo)
-            {
-                var quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
-                quad.name = "FondoCamara";
-                Destroy(quad.GetComponent<Collider>());
-                quad.transform.SetParent(camara.transform, false);
-
-                const float distancia = 8f;
-                float alto = 2f * Mathf.Tan(camara.fieldOfView * 0.5f * Mathf.Deg2Rad) * distancia;
-                float ancho = alto * Mathf.Max(0.1f, camara.aspect);
-                quad.transform.localPosition = new Vector3(0f, 0f, distancia);
-                quad.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
-                quad.transform.localScale = new Vector3(ancho, alto, 1f);
-
-                var plantilla = Resources.Load<Material>("CameraFeed");
-                if (plantilla)
-                {
-                    materialFondo = new Material(plantilla);
-                }
-                else
-                {
-                    var shader = Shader.Find("DeadShot/CameraFeed");
-                    if (!shader) shader = Shader.Find("Unlit/Texture");
-                    materialFondo = new Material(shader);
-                }
-                fondoGo = quad;
-            }
-
-            materialFondo.mainTexture = textura;
-            if (materialFondo.HasProperty("_Scale"))
-                materialFondo.SetVector("_Scale", new Vector4(1f, 1f, 0f, 0f));
-            if (materialFondo.HasProperty("_Offset"))
-                materialFondo.SetVector("_Offset", new Vector4(0f, 0f, 0f, 0f));
-            fondoGo.GetComponent<Renderer>().material = materialFondo;
-            fondoGo.SetActive(true);
-        }
-
-        void ActualizarTexturaCamara()
-        {
-            if (!camaraLista || texturaCamara == null || materialFondo == null) return;
-            if (!texturaCamara.isPlaying || texturaCamara.width <= 0) return;
-            if (texturaCamara.width == anchoTextura &&
-                texturaCamara.height == altoTextura &&
-                Mathf.Approximately(anguloCamara, texturaCamara.videoRotationAngle) &&
-                espejoCamara == texturaCamara.videoVerticallyMirrored)
-                return;
-
-            anchoTextura = texturaCamara.width;
-            altoTextura = texturaCamara.height;
-            anguloCamara = texturaCamara.videoRotationAngle;
-            espejoCamara = texturaCamara.videoVerticallyMirrored;
-
-            // Algunos teléfonos entregan la imagen ya girada en las dimensiones;
-            // otros entregan horizontal y solo indican el giro. Elegimos la opción
-            // cuyo aspecto encaja mejor con la pantalla para no estirar ni girar de más.
-            float aspectoPantalla = (float)Screen.width / Mathf.Max(1, Screen.height);
-            float aspectoNatural = (float)anchoTextura / altoTextura;
-            float aspectoGirado = (float)altoTextura / anchoTextura;
-            bool usarGiro = Mathf.Abs(Mathf.Log(aspectoGirado / aspectoPantalla)) <
-                            Mathf.Abs(Mathf.Log(aspectoNatural / aspectoPantalla));
-            float aspectoTextura = usarGiro ? aspectoGirado : aspectoNatural;
-            float giroAplicado = usarGiro ? anguloCamara : 0f;
-
-            float escalaX = 1f;
-            float escalaY = 1f;
-            float offsetX = 0f;
-            float offsetY = 0f;
-
-            if (aspectoTextura > aspectoPantalla)
-            {
-                escalaX = aspectoPantalla / aspectoTextura;
-                offsetX = (1f - escalaX) * 0.5f;
-            }
-            else
-            {
-                escalaY = aspectoTextura / aspectoPantalla;
-                offsetY = (1f - escalaY) * 0.5f;
-            }
-
-            if (materialFondo.HasProperty("_Scale"))
-                materialFondo.SetVector("_Scale", new Vector4(escalaX, escalaY, 0f, 0f));
-            if (materialFondo.HasProperty("_Offset"))
-                materialFondo.SetVector("_Offset", new Vector4(offsetX, offsetY, 0f, 0f));
-            if (materialFondo.HasProperty("_Rotation"))
-                materialFondo.SetFloat("_Rotation", giroAplicado);
-            if (materialFondo.HasProperty("_MirrorY"))
-                materialFondo.SetFloat("_MirrorY", espejoCamara ? 1f : 0f);
-
-            if (fondoGo && camara)
-            {
-                const float distancia = 8f;
-                float altoQuad = 2f * Mathf.Tan(camara.fieldOfView * 0.5f * Mathf.Deg2Rad) * distancia;
-                fondoGo.transform.localScale = new Vector3(altoQuad * camara.aspect, altoQuad, 1f);
-            }
-
-            Debug.Log("[DeadShot] Cámara " + anchoTextura + "x" + altoTextura +
-                      " | giro aplicado " + giroAplicado + "º | espejoY " + espejoCamara);
         }
 
         public void ComenzarPartida()
@@ -487,7 +206,6 @@ namespace DeadShotAR
                     generadas < calaverasTotales)
                 {
                     CrearCalaveraBuscandoPlano();
-                    // Intervalo más largo y variable para que no aparezcan agrupadas.
                     siguienteAparicion = Time.time + Random.Range(2.2f, 4.2f);
                 }
                 yield return null;
@@ -499,26 +217,8 @@ namespace DeadShotAR
             Vector3 posicion = Vector3.zero;
             bool encontrado = false;
 
-            if (modoGiro && camara != null)
-            {
-                // Se reparten en círculo alrededor del jugador, intentando concentrarlas.
-                for (int i = 0; i < 24 && !encontrado; i++)
-                {
-                    float angulo = Random.Range(0f, 360f) * Mathf.Deg2Rad;
-                    float radio = Random.Range(1.8f, 4.2f);
-                    Vector3 candidata = new Vector3(
-                        Mathf.Sin(angulo) * radio,
-                        Random.Range(-0.6f, 0.9f),
-                        Mathf.Cos(angulo) * radio);
-
-                    if (!PosicionMuyCercana(candidata, 1.6f))
-                    {
-                        posicion = candidata;
-                        encontrado = true;
-                    }
-                }
-            }
-            else if (!compatibilidad && raycastManager != null && camara != null)
+            // Preferimos apoyar la calavera en un plano real detectado por ARCore.
+            if (raycastManager != null && camara != null)
             {
                 for (int i = 0; i < 18 && !encontrado; i++)
                 {
@@ -541,6 +241,8 @@ namespace DeadShotAR
                 }
             }
 
+            // Si todavía no hay planos estables, usamos el espacio del mundo de
+            // ARCore alrededor de la cámara (nunca una cámara simulada).
             if (!encontrado && camara != null)
             {
                 Vector3 adelante = ObtenerAdelante();
@@ -641,15 +343,9 @@ namespace DeadShotAR
 
         void Update()
         {
-            ActualizarTexturaCamara();
-
-            if (modoGiro && camara != null && Input.gyro.enabled)
-            {
-                // Conversión probada para cámara trasera en horizontal del sensor:
-                // corrige la mano del giroscopio y el sentido de giro.
-                Quaternion giro = Input.gyro.attitude * Quaternion.Euler(0f, 0f, 180f);
-                camara.transform.localRotation = Quaternion.Euler(90f, 180f, 0f) * giro;
-            }
+            // Refresco de seguridad por si el evento no llegó en algún frame.
+            if (sesionAR && sesionAR.enabled && ARSession.state == ARSessionState.SessionTracking && !arActivo)
+                ProcesarEstado(ARSessionState.SessionTracking);
 
             if (estado != EstadoJuego.Jugando) return;
 
@@ -668,7 +364,7 @@ namespace DeadShotAR
 
         void ActualizarReticle()
         {
-            if (compatibilidad || terminado)
+            if (terminado)
             {
                 if (reticle) reticle.SetActive(false);
                 return;
@@ -678,8 +374,8 @@ namespace DeadShotAR
             impactosAR.Clear();
             bool visible = raycastManager.Raycast(new Vector2(Screen.width * 0.5f, Screen.height * 0.5f),
                 impactosAR, TrackableType.PlaneWithinPolygon);
-            reticle.SetActive(visible);
-            if (visible)
+            reticle.SetActive(visible && arActivo);
+            if (visible && arActivo && impactosAR.Count > 0)
             {
                 reticle.transform.position = impactosAR[0].pose.position;
                 reticle.transform.rotation = impactosAR[0].pose.rotation;
@@ -837,17 +533,14 @@ namespace DeadShotAR
             switch (estado)
             {
                 case EstadoJuego.Cargando:
-                    DibujarCarga(ancho, alto, invAncho);
+                    DibujarCarga(ancho, alto);
                     break;
-
                 case EstadoJuego.Menu:
-                    DibujarMenu(ancho, alto, invAncho);
+                    DibujarMenu(ancho, alto);
                     break;
-
                 case EstadoJuego.Jugando:
                     DibujarPartida(invAncho, invAlto);
                     break;
-
                 case EstadoJuego.Terminado:
                     DibujarFinal(ancho, alto);
                     break;
@@ -861,25 +554,25 @@ namespace DeadShotAR
             DibujarIndicadorAR(invAncho);
         }
 
-        /// <summary>Indicador pequeño para saber si ARCore está activo o no.</summary>
+        /// <summary>Indicador pequeño del estado real de ARCore.</summary>
         void DibujarIndicadorAR(float invAncho)
         {
             string texto;
             Color color;
 
-            if (arReal)
+            if (arActivo)
             {
                 texto = "● AR ACTIVO";
                 color = new Color(0.45f, 1f, 0.55f);
             }
-            else if (compatibilidad && camaraLista)
+            else if (ARSession.state == ARSessionState.SessionInitializing)
             {
-                texto = "● AR SIMULADO";
+                texto = "● BUSCANDO PLANOS";
                 color = new Color(1f, 0.82f, 0.35f);
             }
             else
             {
-                texto = "● AR NO DETECTADO";
+                texto = "● AR NO ACTIVO";
                 color = new Color(1f, 0.45f, 0.45f);
             }
 
@@ -893,12 +586,11 @@ namespace DeadShotAR
             GUI.Label(new Rect(invAncho - 238f, 110f, 218f, 20f), detalle, estiloIndicadorDetalle);
         }
 
-        void DibujarCarga(float ancho, float alto, float invAncho)
+        void DibujarCarga(float ancho, float alto)
         {
             GUI.Box(new Rect(0f, 0f, ancho, alto), "", estiloPanel);
             GUI.Label(new Rect(60f, alto * 0.32f, 600f, 90f), "DEADSHOT", estiloTitulo);
-            GUI.Label(new Rect(60f, alto * 0.32f + 100f, 600f, 50f),
-                estadoCarga, estiloCentro);
+            GUI.Label(new Rect(60f, alto * 0.32f + 100f, 600f, 50f), estadoCarga, estiloCentro);
 
             float progreso = Mathf.Repeat(Time.time * 0.55f, 1f);
             GUI.Box(new Rect(120f, alto * 0.32f + 180f, 480f, 16f), "", estiloPanel);
@@ -908,35 +600,26 @@ namespace DeadShotAR
             GUI.color = Color.white;
 
             GUI.Label(new Rect(60f, alto * 0.32f + 230f, 600f, 40f),
-                "Preparando cámara y sensores...", estiloCentro);
+                estadoARDetalle, estiloCentro);
         }
 
-        void DibujarMenu(float ancho, float alto, float invAncho)
+        void DibujarMenu(float ancho, float alto)
         {
             GUI.Box(new Rect(0f, 0f, ancho, alto), "", estiloPanel);
             GUI.Label(new Rect(60f, alto * 0.22f, 600f, 90f), "DEADSHOT", estiloTitulo);
             GUI.Label(new Rect(60f, alto * 0.22f + 92f, 600f, 46f),
                 "CAZADOR DE CALAVERAS", estiloCentro);
+            GUI.Label(new Rect(60f, alto * 0.22f + 150f, 600f, 44f),
+                "AR REAL CON ARCORE", estiloCentro);
 
-            string modo = arReal
-                ? "AR REAL CON ARCORE"
-                : camaraLista ? "ILUSIÓN RA CON CÁMARA" : "CÁMARA NO DISPONIBLE";
-            if (compatibilidad && camaraLista && texturaCamara != null)
-                modo += "  " + anchoTextura + "x" + altoTextura + " · " + anguloCamara + "º";
-            GUI.Label(new Rect(60f, alto * 0.22f + 150f, 600f, 44f), modo, estiloCentro);
-
-            string sensores = SystemInfo.supportsGyroscope ? "Giroscopio: disponible" : "Giroscopio: no disponible";
+            int planos = planeManager == null ? 0 : planeManager.trackables.count;
             GUI.Label(new Rect(80f, alto * 0.22f + 195f, 560f, 130f),
-                estadoARDetalle + "\n" + sensores +
-                "\nGira el teléfono y toca las calaveras. 8 objetivos · 14 hechizos · 90 s",
-                estiloCentro);
+                estadoARDetalle + "\nPlanos detectados: " + planos +
+                "\nApunta al suelo o a una mesa para escanear." +
+                "\n8 objetivos · 14 hechizos · 90 s", estiloCentro);
 
             if (GUI.Button(new Rect(180f, alto * 0.22f + 340f, 360f, 82f), "INICIAR", estiloBoton))
                 ComenzarPartida();
-
-            if (compatibilidad && !camaraLista &&
-                GUI.Button(new Rect(210f, alto * 0.22f + 445f, 300f, 64f), "REINTENTAR CÁMARA", estiloBoton))
-                ReintentarCamara();
         }
 
         void DibujarPartida(float invAncho, float invAlto)
@@ -953,26 +636,11 @@ namespace DeadShotAR
                 Texture2D.whiteTexture);
             GUI.color = Color.white;
 
-            if (compatibilidad && !arReal && Time.time < mensajeHasta)
-            {
-                float yLinea = Mathf.PingPong(Time.time * 260f, invAlto);
-                GUI.color = new Color(0.5f, 1f, 0.9f, 0.35f);
-                GUI.DrawTexture(new Rect(0f, yLinea, invAncho, 3f), Texture2D.whiteTexture);
-                GUI.color = Color.white;
-            }
-
             if (mensajeHasta > 0f && Time.time < mensajeHasta)
             {
                 GUI.Box(new Rect(invAncho * 0.5f - 250f, invAlto - 190f, 500f, 48f), "", estiloPanel);
                 GUI.Label(new Rect(invAncho * 0.5f - 240f, invAlto - 186f, 480f, 40f),
                     mensaje, estiloCentro);
-            }
-
-            if (compatibilidad)
-            {
-                GUI.Box(new Rect(14f, invAlto - 74f, 350f, 44f), "", estiloPanel);
-                GUI.Label(new Rect(24f, invAlto - 70f, 330f, 36f),
-                    camaraLista ? "ILUSIÓN RA CON CÁMARA" : "CÁMARA NO DISPONIBLE", estiloTexto);
             }
 
             GUI.Box(new Rect(invAncho * 0.5f - 330f, invAlto - 74f, 660f, 44f), "", estiloPanel);

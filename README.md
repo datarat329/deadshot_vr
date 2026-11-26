@@ -8,28 +8,24 @@ flotantes sobre ellas. El jugador les dispara con un toque en la pantalla.
 
 ## Cómo jugar
 
-1. Instala `DeadShot.apk` y concede permiso de cámara cuando se solicite.
-2. Al abrir verás una **pantalla de carga** mientras se preparan cámara y sensores; el tiempo aún no corre.
+1. Instala `DeadShot.apk` (requiere Google Play Services for AR) y concede permiso de cámara.
+2. Al abrir verás una **pantalla de carga** mientras ARCore inicia y escanea; el tiempo aún no corre.
 3. Después aparece el **menú inicial**: pulsa **INICIAR** para comenzar.
-4. Si hay ARCore, mueve el teléfono lentamente hasta que aparezca el anillo de superficie detectada.
-   Si no lo hay, gira el teléfono para recorrer la imagen de tu habitación con el giroscopio.
-5. Aparecerán calaveras flotantes repartidas; toca una para lanzarle un hechizo. Cada acierto suma 25 puntos.
+4. Mueve el teléfono lentamente sobre el suelo o una mesa hasta que aparezca el anillo de superficie.
+   Es normal que el indicador cambie entre `AR ACTIVO` y `BUSCANDO PLANOS`: ARCore pierde el
+   seguimiento por falta de luz o de textura y lo recupera al volver a apuntar a una superficie.
+5. Aparecerán calaveras flotantes apoyadas en los planos detectados; toca una para lanzarle un hechizo.
+   Cada acierto suma 25 puntos.
 6. Tienes 14 hechizos y 90 segundos. Destruye 8 calaveras para ganar.
 7. Al terminar puedes volver a jugar sin reiniciar la aplicación.
 
-Si el aparato no tiene Google Play Services for AR o no es compatible con ARCore, el juego detecta
-esa situación y activa automáticamente un **modo de ilusión de RA**: muestra la imagen de la cámara
-real como fondo (`WebCamTexture`) y usa el giroscopio (`Input.gyro.attitude`) para orientar la vista,
-de modo que las calaveras se desplazan sobre la imagen de tu habitación al girar el teléfono. El HUD,
-los disparos, la puntuación y los menús funcionan igual, y en pantalla aparece
-`ILUSIÓN RA CON CÁMARA`. El shader `DeadShot/CameraFeed` corrige la rotación (`videoRotationAngle`),
-el espejo vertical y el recorte para que la imagen no salga estirada, girada ni invertida. En la
-esquina superior derecha, debajo del nombre, un indicador pequeño muestra `AR ACTIVO`, `AR SIMULADO`
-o `AR NO DETECTADO` y, en una segunda línea, el estado interno de ARCore (`ARCore: Ready`,
-`Sesion AR: SessionInitializing`, etc.). El permiso de cámara se solicita **antes** de comprobar
-ARCore, porque sin él el proveedor nunca llega a `SessionTracking`. El giroscopio usa la conversión
-para cámara trasera, de modo que girar a la derecha mueve la vista a la derecha. Si la cámara no
-responde, se muestra un fondo tenue con un aviso para no dejar la pantalla negra.
+**No hay modo simulado.** El juego usa exclusivamente la cámara y el seguimiento de ARCore. La sesión
+se escucha de forma continua mediante `ARSession.stateChanged`: un estado `SessionInitializing` con
+motivo `InsufficientLight` o `InsufficientFeatures` solo muestra una pista al jugador, nunca detiene
+el proveedor ni activa una cámara alternativa. En la esquina superior derecha, debajo del nombre, un
+indicador muestra `AR ACTIVO`, `BUSCANDO PLANOS` o `AR NO ACTIVO`, con el motivo en una segunda línea.
+`ARCoreSettings` está configurado como **Required**, por lo que el manifiesto declara
+`com.google.ar.core` como obligatorio.
 
 ## Tecnología usada
 
@@ -45,7 +41,7 @@ responde, se muestra un fondo tenue con un aviso para no dejar la pantalla negra
 
 | Archivo | Función |
 | --- | --- |
-| `Assets/Scripts/ARSkullGame.cs` | Sesión AR, búsqueda de planos, ilusión de RA con cámara y giroscopio, aparición de calaveras, disparos, puntuación, temporizador, menús e HUD. |
+| `Assets/Scripts/ARSkullGame.cs` | Escucha continua de `ARSession.stateChanged`, búsqueda de planos, aparición de calaveras, disparos, puntuación, temporizador, menús e HUD. |
 | `Assets/Scripts/FloatingSkull.cs` | Movimiento flotante, giro y destrucción de cada calavera. |
 | `Assets/Editor/ARBuild.cs` | Crea la escena, configura Android/ARCore y genera el APK. |
 | `Assets/Scenes/CalaverasAR.unity` | Escena principal: AR Session, XR Origin, cámara AR, reticle y controlador. |

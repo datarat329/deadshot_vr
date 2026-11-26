@@ -1,18 +1,18 @@
 DeadShot
 
-Un FPS de realidad aumentada para Android: escanea tu entorno con la cámara, haz aparecer calaveras flotantes sobre el suelo o la mesa y dispárale a cada una con un toque. En teléfonos sin ARCore usa la cámara real y el giroscopio para crear una ilusión de RA.
+Un FPS de realidad aumentada para Android: escanea tu entorno con ARCore, haz aparecer calaveras flotantes sobre el suelo o la mesa y dispárale a cada una con un toque. Es RA real: usa los planos y el seguimiento del teléfono, sin cámara simulada.
 
 CÓMO JUGAR
-- Al abrir verás una pantalla de carga; después pulsa INICIAR en el menú.
-- Si hay ARCore, mueve el teléfono lentamente para detectar superficies.
-- Si no hay ARCore, gira el teléfono: la cámara y el giroscopio recorren tu habitación.
+- Al abrir verás una pantalla de carga mientras ARCore escanea; después pulsa INICIAR en el menú.
+- Mueve el teléfono lentamente sobre el suelo o una mesa hasta detectar superficies.
+- Es normal que el indicador cambie entre AR ACTIVO y BUSCANDO PLANOS si falta luz o textura; vuelve a apuntar a una superficie.
 - Toca una calavera para lanzar un hechizo. Cada acierto vale 25 puntos.
 - Tienes 14 hechizos y 90 segundos. Las calaveras aparecen repartidas y con intervalos variables.
 
 NECESITA
-- Teléfono Android con permiso de cámara.
-- Para el modo AR real: Google Play Services for AR compatible.
+- Teléfono Android compatible con ARCore.
+- Google Play Services for AR instalado y permiso de cámara concedido.
 
-Incluye pantalla de carga, menú de inicio, menús de victoria/derrota y el nombre y matrícula del autor en la esquina superior derecha. Un indicador pequeño muestra si ARCore está activo o si se está usando la ilusión con cámara.
+Incluye pantalla de carga, menú de inicio, menús de victoria/derrota y el nombre y matrícula del autor en la esquina superior derecha. Un indicador pequeño muestra el estado real de ARCore y el motivo cuando pierde seguimiento.
 
 Hecho en Unity 6000.6.4f1 con AR Foundation y ARCore por Emmanuel Del R. (1-22-0100).
