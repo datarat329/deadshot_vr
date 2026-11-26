@@ -16,10 +16,12 @@ flotantes sobre ellas. El jugador les dispara con un toque en la pantalla.
 6. Al terminar puedes volver a jugar.
 
 Si el aparato no tiene Google Play Services for AR o no es compatible con ARCore, el juego detecta
-esa situación y activa automáticamente un **modo de compatibilidad**: muestra la imagen de la cámara
-real como fondo (`WebCamTexture`), dibuja una línea de escaneo y coloca las calaveras delante de la
-cámara. El HUD, los disparos, la puntuación y los menús funcionan igual. En ese modo el anclaje es
-simulado; cuando ARCore sí está disponible se usa detección de planos real.
+esa situación y activa automáticamente un **modo de compatibilidad con giroscopio**: crea una
+habitación virtual con suelo, paredes e iluminación, orienta la cámara con `Input.gyro.attitude` y
+reparte las calaveras alrededor del jugador. Hay que girar el teléfono para encontrarlas. El HUD,
+los disparos, la puntuación y los menús funcionan igual, y en pantalla aparece
+`MODO GIROSCOPIO (SIMULADO)`. Si no hay giroscopio, se intenta usar la cámara directa. Cuando
+ARCore sí está disponible se usa detección de planos real sin cambiar el APK.
 
 ## Tecnología usada
 
@@ -35,7 +37,7 @@ simulado; cuando ARCore sí está disponible se usa detección de planos real.
 
 | Archivo | Función |
 | --- | --- |
-| `Assets/Scripts/ARSkullGame.cs` | Sesión AR, búsqueda de planos, modo de compatibilidad con cámara, aparición de calaveras, disparos, puntuación, temporizador, menús e HUD. |
+| `Assets/Scripts/ARSkullGame.cs` | Sesión AR, búsqueda de planos, modo de compatibilidad con giroscopio, aparición de calaveras, disparos, puntuación, temporizador, menús e HUD. |
 | `Assets/Scripts/FloatingSkull.cs` | Movimiento flotante, giro y destrucción de cada calavera. |
 | `Assets/Editor/ARBuild.cs` | Crea la escena, configura Android/ARCore y genera el APK. |
 | `Assets/Scenes/CalaverasAR.unity` | Escena principal: AR Session, XR Origin, cámara AR, reticle y controlador. |

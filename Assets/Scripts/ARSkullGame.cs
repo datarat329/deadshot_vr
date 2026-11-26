@@ -54,6 +54,7 @@ namespace DeadShotAR
         Material materialFondo;
         WebCamTexture texturaCamara;
         bool compatibilidad;
+        bool modoGiro;
         int anchoTextura;
         int altoTextura;
 
@@ -139,13 +140,89 @@ namespace DeadShotAR
                 if (fondo) fondo.enabled = false;
                 var gestor = camara.GetComponent<ARCameraManager>();
                 if (gestor) gestor.enabled = false;
+                var pose = camara.GetComponent<ARPoseDriver>();
+                if (pose) pose.enabled = false; // Evita que ARCore sobrescriba la rotación del giroscopio.
                 camara.clearFlags = CameraClearFlags.SolidColor;
                 camara.backgroundColor = new Color(0.03f, 0.03f, 0.05f);
             }
 
-            mensaje = "Escaneando el entorno...";
-            mensajeHasta = 6f;
-            StartCoroutine(PrepararCamara());
+            if (SystemInfo.supportsGyroscope)
+            {
+                ActivarModoGiro();
+                mensaje = "Gira el teléfono para encontrar las calaveras";
+            }
+            else
+            {
+                mensaje = "Escaneando el entorno...";
+                StartCoroutine(PrepararCamara());
+            }
+            mensajeHasta = 8f;
+        }
+
+        void ActivarModoGiro()
+        {
+            if (modoGiro) return;
+            modoGiro = true;
+            Input.gyro.enabled = true;
+            Input.gyro.updateInterval = 0.016f;
+            CrearSalaVirtual();
+            Debug.Log("[DeadShot AR] Modo giroscopio activado: entorno simulado.");
+        }
+
+        void CrearSalaVirtual()
+        {
+            RenderSettings.ambientLight = new Color(0.32f, 0.28f, 0.38f);
+            RenderSettings.fog = true;
+            RenderSettings.fogColor = new Color(0.04f, 0.04f, 0.07f);
+            RenderSettings.fogDensity = 0.035f;
+
+            var luzGo = new GameObject("LuzSala");
+            var luz = luzGo.AddComponent<Light>();
+            luz.type = LightType.Directional;
+            luz.intensity = 1.1f;
+            luz.color = new Color(1f, 0.9f, 0.78f);
+            luzGo.transform.rotation = Quaternion.Euler(48f, -32f, 0f);
+
+            var suelo = GameObject.CreatePrimitive(PrimitiveType.Plane);
+            suelo.name = "SueloVirtual";
+            suelo.transform.position = new Vector3(0f, -1.25f, 0f);
+            suelo.transform.localScale = new Vector3(6f, 1f, 6f);
+            var matSuelo = new Material(Shader.Find("Standard"));
+            matSuelo.color = new Color(0.22f, 0.2f, 0.26f);
+            matSuelo.mainTexture = CrearTexturaCuadricula();
+            matSuelo.mainTextureScale = new Vector2(12f, 12f);
+            suelo.GetComponent<Renderer>().material = matSuelo;
+
+            for (int i = 0; i < 4; i++)
+            {
+                var pared = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                pared.name = "ParedVirtual";
+                float ang = i * 90f * Mathf.Deg2Rad;
+                pared.transform.position = new Vector3(Mathf.Sin(ang) * 7f, 0.75f, Mathf.Cos(ang) * 7f);
+                pared.transform.rotation = Quaternion.Euler(0f, i * 90f, 0f);
+                pared.transform.localScale = new Vector3(14f, 4f, 0.15f);
+                var mat = new Material(Shader.Find("Standard")) { color = new Color(0.16f, 0.14f, 0.22f) };
+                pared.GetComponent<Renderer>().material = mat;
+            }
+        }
+
+        static Texture2D CrearTexturaCuadricula()
+        {
+            var tex = new Texture2D(64, 64);
+            var pixeles = new Color[64 * 64];
+            for (int y = 0; y < 64; y++)
+            {
+                for (int x = 0; x < 64; x++)
+                {
+                    pixeles[y * 64 + x] = (x < 3 || y < 3)
+                        ? new Color(0.55f, 0.45f, 0.7f)
+                        : new Color(0.18f, 0.17f, 0.22f);
+                }
+            }
+            tex.SetPixels(pixeles);
+            tex.Apply();
+            tex.wrapMode = TextureWrapMode.Repeat;
+            return tex;
         }
 
         IEnumerator PrepararCamara()
@@ -251,7 +328,19 @@ namespace DeadShotAR
             Vector3 posicion =Vector3.zero;
             bool encontrado = false;
 
-            if (!compatibilidad && raycastManager != null && camara != null)
+            if (modoGiro && camara != null)
+            {
+                // Las calaveras se reparten alrededor del jugador: hay que girar el
+                // teléfono con el giroscopio para encontrarlas.
+                float angulo = (generadas * 47f + Random.Range(-18f, 18f)) * Mathf.Deg2Rad;
+                float radio = Random.Range(2.2f, 3.6f);
+                posicion = new Vector3(
+                    Mathf.Sin(angulo) * radio,
+                    Random.Range(-0.55f, 0.25f),
+                    Mathf.Cos(angulo) * radio);
+                encontrado = true;
+            }
+            else if (!compatibilidad && raycastManager != null && camara != null)
             {
                 for (int i = 0; i < 14 && !encontrado; i++)
                 {
@@ -352,6 +441,14 @@ namespace DeadShotAR
         void Update()
         {
             ActualizarTexturaCamara();
+
+            if (modoGiro && camara != null && Input.gyro.enabled)
+            {
+                Quaternion a = Input.gyro.attitude;
+                camara.transform.localRotation = Quaternion.Euler(90f, 0f, 0f) *
+                    new Quaternion(a.x, a.y, -a.z, -a.w);
+            }
+
             ActualizarReticle();
 
             if (!terminado)
@@ -547,6 +644,13 @@ namespace DeadShotAR
             {
                 GUI.Box(new Rect(invAncho * 0.5f - 250f, invAlto - 190f, 500f, 48f), "", estiloPanel);
                 GUI.Label(new Rect(invAncho * 0.5f - 240f, invAlto - 186f, 480f, 40f), mensaje, estiloCentro);
+            }
+
+            if (compatibilidad)
+            {
+                GUI.Box(new Rect(14f, invAlto - 74f, 350f, 44f), "", estiloPanel);
+                GUI.Label(new Rect(24f, invAlto - 70f, 330f, 36f),
+                    modoGiro ? "MODO GIROSCOPIO (SIMULADO)" : "MODO CÁMARA", estiloTexto);
             }
 
             GUI.Box(new Rect(invAncho * 0.5f - 330f, invAlto - 74f, 660f, 44f), "", estiloPanel);
