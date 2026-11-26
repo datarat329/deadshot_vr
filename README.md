@@ -15,8 +15,11 @@ flotantes sobre ellas. El jugador les dispara con un toque en la pantalla.
 5. Tienes 14 hechizos y 90 segundos. Destruye 8 calaveras para ganar.
 6. Al terminar puedes volver a jugar.
 
-Si el aparato no tiene ARCore o se ejecuta en el editor, el juego coloca las calaveras delante de
-la cámara como modo de prueba, así que la lógica se puede revisar sin dispositivo.
+Si el aparato no tiene Google Play Services for AR o no es compatible con ARCore, el juego detecta
+esa situación y activa automáticamente un **modo de compatibilidad**: muestra la imagen de la cámara
+real como fondo (`WebCamTexture`), dibuja una línea de escaneo y coloca las calaveras delante de la
+cámara. El HUD, los disparos, la puntuación y los menús funcionan igual. En ese modo el anclaje es
+simulado; cuando ARCore sí está disponible se usa detección de planos real.
 
 ## Tecnología usada
 
@@ -32,7 +35,7 @@ la cámara como modo de prueba, así que la lógica se puede revisar sin disposi
 
 | Archivo | Función |
 | --- | --- |
-| `Assets/Scripts/ARSkullGame.cs` | Sesión AR, búsqueda de planos, aparición de calaveras, disparos, puntuación, temporizador, menús e HUD. |
+| `Assets/Scripts/ARSkullGame.cs` | Sesión AR, búsqueda de planos, modo de compatibilidad con cámara, aparición de calaveras, disparos, puntuación, temporizador, menús e HUD. |
 | `Assets/Scripts/FloatingSkull.cs` | Movimiento flotante, giro y destrucción de cada calavera. |
 | `Assets/Editor/ARBuild.cs` | Crea la escena, configura Android/ARCore y genera el APK. |
 | `Assets/Scenes/CalaverasAR.unity` | Escena principal: AR Session, XR Origin, cámara AR, reticle y controlador. |

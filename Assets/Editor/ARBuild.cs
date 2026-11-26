@@ -145,6 +145,12 @@ namespace DeadShotAR.Editor
                 EditorUtility.SetDirty(general);
             }
 
+            // ARCore opcional: el APK se instala también en teléfonos que no tienen
+            // Google Play Services for AR. En ese caso el juego usa el modo compatible.
+            var ajustesARCore = UnityEditor.XR.ARCore.ARCoreSettings.GetOrCreateSettings();
+            ajustesARCore.requirement = UnityEditor.XR.ARCore.ARCoreSettings.Requirement.Optional;
+            EditorUtility.SetDirty(ajustesARCore);
+
             bool asignado = XRPackageMetadataStore.IsLoaderAssigned(typeof(ARCoreLoader).FullName, BuildTargetGroup.Android);
             if (!asignado)
             {
