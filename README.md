@@ -25,9 +25,11 @@ los disparos, la puntuación y los menús funcionan igual, y en pantalla aparece
 `ILUSIÓN RA CON CÁMARA`. El shader `DeadShot/CameraFeed` corrige la rotación (`videoRotationAngle`),
 el espejo vertical y el recorte para que la imagen no salga estirada, girada ni invertida. En la
 esquina superior derecha, debajo del nombre, un indicador pequeño muestra `AR ACTIVO`, `AR SIMULADO`
-o `AR NO DETECTADO`. Si la cámara no responde, se muestra un fondo tenue con un aviso para no dejar
-la pantalla negra. Cuando ARCore sí está disponible se usa su propia cámara y detección de planos
-reales sin cambiar el APK.
+o `AR NO DETECTADO` y, en una segunda línea, el estado interno de ARCore (`ARCore: Ready`,
+`Sesion AR: SessionInitializing`, etc.). El permiso de cámara se solicita **antes** de comprobar
+ARCore, porque sin él el proveedor nunca llega a `SessionTracking`. El giroscopio usa la conversión
+para cámara trasera, de modo que girar a la derecha mueve la vista a la derecha. Si la cámara no
+responde, se muestra un fondo tenue con un aviso para no dejar la pantalla negra.
 
 ## Tecnología usada
 

@@ -37,6 +37,7 @@ namespace DeadShotAR
 
         EstadoJuego estado;
         string estadoCarga = "Preparando DeadShot...";
+        string estadoARDetalle = "Sin verificar";
         bool arReal;
         bool compatibilidad;
         bool camaraLista;
@@ -62,6 +63,7 @@ namespace DeadShotAR
         GUIStyle estiloCentro;
         GUIStyle estiloTitulo;
         GUIStyle estiloIndicador;
+        GUIStyle estiloIndicadorDetalle;
         Texture2D texPanel;
         Texture2D texBoton;
         Material materialRayo;
@@ -107,6 +109,13 @@ namespace DeadShotAR
         {
             yield return new WaitForSeconds(0.5f);
 
+            // ARCore no puede iniciar la cámara sin el permiso concedido antes.
+            estadoCarga = "Solicitando permiso de cámara...";
+            yield return StartCoroutine(SolicitarPermisoCamara());
+
+            estadoCarga = "Consultando compatibilidad con ARCore...";
+            yield return StartCoroutine(VerificarARCore());
+
             estadoCarga = "Detectando realidad aumentada...";
             yield return StartCoroutine(DetectarAR());
 
@@ -126,6 +135,38 @@ namespace DeadShotAR
             estado = EstadoJuego.Menu;
         }
 
+        IEnumerator SolicitarPermisoCamara()
+        {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            const string permiso = UnityEngine.Android.Permission.Camera;
+            if (!UnityEngine.Android.Permission.HasUserAuthorizedPermission(permiso))
+            {
+                UnityEngine.Android.Permission.RequestUserPermission(permiso);
+                float espera = 15f;
+                while (!UnityEngine.Android.Permission.HasUserAuthorizedPermission(permiso) && espera > 0f)
+                {
+                    espera -= Time.deltaTime;
+                    yield return null;
+                }
+            }
+            permisoCamara = UnityEngine.Android.Permission.HasUserAuthorizedPermission(permiso);
+#else
+            Application.RequestUserAuthorization(UserAuthorization.WebCam);
+            permisoCamara = true;
+#endif
+            estadoARDetalle = permisoCamara ? "Permiso de cámara concedido" : "Permiso de cámara denegado";
+            yield break;
+        }
+
+        IEnumerator VerificarARCore()
+        {
+            estadoARDetalle = "Consultando ARCore...";
+#pragma warning disable CS0618
+            yield return StartCoroutine(ARSession.CheckAvailability());
+#pragma warning restore CS0618
+            estadoARDetalle = "ARCore: " + ARSession.state;
+        }
+
         IEnumerator DetectarAR()
         {
             yield return new WaitForSeconds(1f);
@@ -134,6 +175,10 @@ namespace DeadShotAR
             while (espera > 0f)
             {
                 var estadoAR = ARSession.state;
+                estadoARDetalle = "Sesión AR: " + estadoAR +
+                                  (estadoAR == ARSessionState.SessionInitializing
+                                      ? " (" + ARSession.notTrackingReason + ")"
+                                      : "");
                 if (estadoAR == ARSessionState.Unsupported)
                     yield break;
 
@@ -148,6 +193,8 @@ namespace DeadShotAR
                 espera -= Time.deltaTime;
                 yield return null;
             }
+
+            estadoARDetalle = "Sesión AR: " + ARSession.state + " | sin seguimiento";
         }
 
         void ActivarCompatibilidad()
@@ -219,26 +266,7 @@ namespace DeadShotAR
         {
             camaraLista = false;
 
-#if UNITY_ANDROID && !UNITY_EDITOR
-            const string permiso = UnityEngine.Android.Permission.Camera;
-            if (!UnityEngine.Android.Permission.HasUserAuthorizedPermission(permiso))
-            {
-                estadoCarga = "Permite el acceso a la cámara";
-                UnityEngine.Android.Permission.RequestUserPermission(permiso);
-
-                float esperaPermiso = 15f;
-                while (!UnityEngine.Android.Permission.HasUserAuthorizedPermission(permiso) && esperaPermiso > 0f)
-                {
-                    esperaPermiso -= Time.deltaTime;
-                    yield return null;
-                }
-            }
-            permisoCamara = UnityEngine.Android.Permission.HasUserAuthorizedPermission(permiso);
-#else
-            Application.RequestUserAuthorization(UserAuthorization.WebCam);
-            permisoCamara = true;
-#endif
-
+            yield return StartCoroutine(SolicitarPermisoCamara());
             if (!permisoCamara)
             {
                 estadoCarga = "Permiso de cámara denegado";
@@ -376,12 +404,16 @@ namespace DeadShotAR
             anguloCamara = texturaCamara.videoRotationAngle;
             espejoCamara = texturaCamara.videoVerticallyMirrored;
 
-            // Con rotación de 90º o 270º el ancho y el alto efectivos se intercambian.
-            bool girada = Mathf.Abs(Mathf.Repeat(anguloCamara, 180f) - 90f) < 1f;
-            float aspectoTextura = girada
-                ? (float)altoTextura / anchoTextura
-                : (float)anchoTextura / altoTextura;
+            // Algunos teléfonos entregan la imagen ya girada en las dimensiones;
+            // otros entregan horizontal y solo indican el giro. Elegimos la opción
+            // cuyo aspecto encaja mejor con la pantalla para no estirar ni girar de más.
             float aspectoPantalla = (float)Screen.width / Mathf.Max(1, Screen.height);
+            float aspectoNatural = (float)anchoTextura / altoTextura;
+            float aspectoGirado = (float)altoTextura / anchoTextura;
+            bool usarGiro = Mathf.Abs(Mathf.Log(aspectoGirado / aspectoPantalla)) <
+                            Mathf.Abs(Mathf.Log(aspectoNatural / aspectoPantalla));
+            float aspectoTextura = usarGiro ? aspectoGirado : aspectoNatural;
+            float giroAplicado = usarGiro ? anguloCamara : 0f;
 
             float escalaX = 1f;
             float escalaY = 1f;
@@ -404,12 +436,19 @@ namespace DeadShotAR
             if (materialFondo.HasProperty("_Offset"))
                 materialFondo.SetVector("_Offset", new Vector4(offsetX, offsetY, 0f, 0f));
             if (materialFondo.HasProperty("_Rotation"))
-                materialFondo.SetFloat("_Rotation", anguloCamara);
+                materialFondo.SetFloat("_Rotation", giroAplicado);
             if (materialFondo.HasProperty("_MirrorY"))
                 materialFondo.SetFloat("_MirrorY", espejoCamara ? 1f : 0f);
 
+            if (fondoGo && camara)
+            {
+                const float distancia = 8f;
+                float altoQuad = 2f * Mathf.Tan(camara.fieldOfView * 0.5f * Mathf.Deg2Rad) * distancia;
+                fondoGo.transform.localScale = new Vector3(altoQuad * camara.aspect, altoQuad, 1f);
+            }
+
             Debug.Log("[DeadShot] Cámara " + anchoTextura + "x" + altoTextura +
-                      " | giro " + anguloCamara + "º | espejoY " + espejoCamara);
+                      " | giro aplicado " + giroAplicado + "º | espejoY " + espejoCamara);
         }
 
         public void ComenzarPartida()
@@ -606,9 +645,10 @@ namespace DeadShotAR
 
             if (modoGiro && camara != null && Input.gyro.enabled)
             {
-                Quaternion a = Input.gyro.attitude;
-                camara.transform.localRotation = Quaternion.Euler(90f, 0f, 0f) *
-                    new Quaternion(a.x, a.y, -a.z, -a.w);
+                // Conversión probada para cámara trasera en horizontal del sensor:
+                // corrige la mano del giroscopio y el sentido de giro.
+                Quaternion giro = Input.gyro.attitude * Quaternion.Euler(0f, 0f, 180f);
+                camara.transform.localRotation = Quaternion.Euler(90f, 180f, 0f) * giro;
             }
 
             if (estado != EstadoJuego.Jugando) return;
@@ -765,6 +805,13 @@ namespace DeadShotAR
                 alignment = TextAnchor.MiddleRight,
                 normal = { textColor = new Color(0.75f, 1f, 0.8f) }
             };
+            estiloIndicadorDetalle = new GUIStyle(estiloTexto)
+            {
+                fontSize = 11,
+                fontStyle = FontStyle.Normal,
+                alignment = TextAnchor.MiddleRight,
+                normal = { textColor = new Color(0.7f, 0.72f, 0.78f) }
+            };
         }
 
         static Texture2D Textura(Color color)
@@ -836,10 +883,14 @@ namespace DeadShotAR
                 color = new Color(1f, 0.45f, 0.45f);
             }
 
-            GUI.Box(new Rect(invAncho - 244f, 86f, 230f, 30f), "", estiloPanel);
+            GUI.Box(new Rect(invAncho - 244f, 86f, 230f, 46f), "", estiloPanel);
             var estilo = new GUIStyle(estiloIndicador) { alignment = TextAnchor.MiddleRight };
             estilo.normal.textColor = color;
-            GUI.Label(new Rect(invAncho - 238f, 88f, 218f, 26f), texto, estilo);
+            GUI.Label(new Rect(invAncho - 238f, 88f, 218f, 22f), texto, estilo);
+
+            string detalle = estadoARDetalle ?? "";
+            if (detalle.Length > 34) detalle = detalle.Substring(0, 34);
+            GUI.Label(new Rect(invAncho - 238f, 110f, 218f, 20f), detalle, estiloIndicadorDetalle);
         }
 
         void DibujarCarga(float ancho, float alto, float invAncho)
@@ -874,9 +925,11 @@ namespace DeadShotAR
                 modo += "  " + anchoTextura + "x" + altoTextura + " · " + anguloCamara + "º";
             GUI.Label(new Rect(60f, alto * 0.22f + 150f, 600f, 44f), modo, estiloCentro);
 
-            GUI.Label(new Rect(80f, alto * 0.22f + 205f, 560f, 110f),
-                "Gira el teléfono para encontrar las calaveras y tócalas para disparar.\n" +
-                "8 calaveras · 14 hechizos · 90 segundos", estiloCentro);
+            string sensores = SystemInfo.supportsGyroscope ? "Giroscopio: disponible" : "Giroscopio: no disponible";
+            GUI.Label(new Rect(80f, alto * 0.22f + 195f, 560f, 130f),
+                estadoARDetalle + "\n" + sensores +
+                "\nGira el teléfono y toca las calaveras. 8 objetivos · 14 hechizos · 90 s",
+                estiloCentro);
 
             if (GUI.Button(new Rect(180f, alto * 0.22f + 340f, 360f, 82f), "INICIAR", estiloBoton))
                 ComenzarPartida();
