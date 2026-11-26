@@ -13,6 +13,6 @@ NECESITA
 - Teléfono Android con permiso de cámara.
 - Para el modo AR real: Google Play Services for AR compatible.
 
-Incluye pantalla de carga, menú de inicio, menús de victoria/derrota y el nombre y matrícula del autor en la esquina superior derecha.
+Incluye pantalla de carga, menú de inicio, menús de victoria/derrota y el nombre y matrícula del autor en la esquina superior derecha. Un indicador pequeño muestra si ARCore está activo o si se está usando la ilusión con cámara.
 
 Hecho en Unity 6000.6.4f1 con AR Foundation y ARCore por Emmanuel Del R. (1-22-0100).

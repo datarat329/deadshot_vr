@@ -61,6 +61,7 @@ namespace DeadShotAR
         GUIStyle estiloNombre;
         GUIStyle estiloCentro;
         GUIStyle estiloTitulo;
+        GUIStyle estiloIndicador;
         Texture2D texPanel;
         Texture2D texBoton;
         Material materialRayo;
@@ -69,6 +70,8 @@ namespace DeadShotAR
         WebCamTexture texturaCamara;
         int anchoTextura;
         int altoTextura;
+        float anguloCamara;
+        bool espejoCamara;
 
         void Awake()
         {
@@ -134,8 +137,9 @@ namespace DeadShotAR
                 if (estadoAR == ARSessionState.Unsupported)
                     yield break;
 
-                if (estadoAR == ARSessionState.SessionTracking &&
-                    planeManager != null && planeManager.trackables.count > 0)
+                // En cuanto ARCore está siguiendo, usamos su propia cámara, aunque
+                // todavía no haya detectado planos. Así no se cae al modo WebCamTexture.
+                if (estadoAR == ARSessionState.SessionTracking)
                 {
                     arReal = true;
                     yield break;
@@ -334,15 +338,25 @@ namespace DeadShotAR
                 quad.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
                 quad.transform.localScale = new Vector3(ancho, alto, 1f);
 
-                var shader = Shader.Find("Unlit/Texture");
-                if (!shader) shader = Shader.Find("Sprites/Default");
-                materialFondo = new Material(shader);
+                var plantilla = Resources.Load<Material>("CameraFeed");
+                if (plantilla)
+                {
+                    materialFondo = new Material(plantilla);
+                }
+                else
+                {
+                    var shader = Shader.Find("DeadShot/CameraFeed");
+                    if (!shader) shader = Shader.Find("Unlit/Texture");
+                    materialFondo = new Material(shader);
+                }
                 fondoGo = quad;
             }
 
             materialFondo.mainTexture = textura;
-            materialFondo.mainTextureScale = Vector2.one;
-            materialFondo.mainTextureOffset = Vector2.zero;
+            if (materialFondo.HasProperty("_Scale"))
+                materialFondo.SetVector("_Scale", new Vector4(1f, 1f, 0f, 0f));
+            if (materialFondo.HasProperty("_Offset"))
+                materialFondo.SetVector("_Offset", new Vector4(0f, 0f, 0f, 0f));
             fondoGo.GetComponent<Renderer>().material = materialFondo;
             fondoGo.SetActive(true);
         }
@@ -351,11 +365,22 @@ namespace DeadShotAR
         {
             if (!camaraLista || texturaCamara == null || materialFondo == null) return;
             if (!texturaCamara.isPlaying || texturaCamara.width <= 0) return;
-            if (texturaCamara.width == anchoTextura && texturaCamara.height == altoTextura) return;
+            if (texturaCamara.width == anchoTextura &&
+                texturaCamara.height == altoTextura &&
+                Mathf.Approximately(anguloCamara, texturaCamara.videoRotationAngle) &&
+                espejoCamara == texturaCamara.videoVerticallyMirrored)
+                return;
 
             anchoTextura = texturaCamara.width;
             altoTextura = texturaCamara.height;
-            float aspectoTextura = (float)anchoTextura / altoTextura;
+            anguloCamara = texturaCamara.videoRotationAngle;
+            espejoCamara = texturaCamara.videoVerticallyMirrored;
+
+            // Con rotación de 90º o 270º el ancho y el alto efectivos se intercambian.
+            bool girada = Mathf.Abs(Mathf.Repeat(anguloCamara, 180f) - 90f) < 1f;
+            float aspectoTextura = girada
+                ? (float)altoTextura / anchoTextura
+                : (float)anchoTextura / altoTextura;
             float aspectoPantalla = (float)Screen.width / Mathf.Max(1, Screen.height);
 
             float escalaX = 1f;
@@ -374,14 +399,17 @@ namespace DeadShotAR
                 offsetY = (1f - escalaY) * 0.5f;
             }
 
-            if (texturaCamara.videoVerticallyMirrored)
-            {
-                escalaY = -escalaY;
-                offsetY = 1f - offsetY;
-            }
+            if (materialFondo.HasProperty("_Scale"))
+                materialFondo.SetVector("_Scale", new Vector4(escalaX, escalaY, 0f, 0f));
+            if (materialFondo.HasProperty("_Offset"))
+                materialFondo.SetVector("_Offset", new Vector4(offsetX, offsetY, 0f, 0f));
+            if (materialFondo.HasProperty("_Rotation"))
+                materialFondo.SetFloat("_Rotation", anguloCamara);
+            if (materialFondo.HasProperty("_MirrorY"))
+                materialFondo.SetFloat("_MirrorY", espejoCamara ? 1f : 0f);
 
-            materialFondo.mainTextureScale = new Vector2(escalaX, escalaY);
-            materialFondo.mainTextureOffset = new Vector2(offsetX, offsetY);
+            Debug.Log("[DeadShot] Cámara " + anchoTextura + "x" + altoTextura +
+                      " | giro " + anguloCamara + "º | espejoY " + espejoCamara);
         }
 
         public void ComenzarPartida()
@@ -730,6 +758,13 @@ namespace DeadShotAR
                 fontSize = 64,
                 normal = { textColor = new Color(1f, 0.78f, 0.3f) }
             };
+            estiloIndicador = new GUIStyle(estiloTexto)
+            {
+                fontSize = 14,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleRight,
+                normal = { textColor = new Color(0.75f, 1f, 0.8f) }
+            };
         }
 
         static Texture2D Textura(Color color)
@@ -775,6 +810,36 @@ namespace DeadShotAR
             GUI.Box(new Rect(invAncho - 244f, 14f, 230f, 66f), "", estiloPanel);
             GUI.Label(new Rect(invAncho - 234f, 20f, 210f, 56f),
                 NombreAlumno + "\n" + Matricula, estiloNombre);
+
+            DibujarIndicadorAR(invAncho);
+        }
+
+        /// <summary>Indicador pequeño para saber si ARCore está activo o no.</summary>
+        void DibujarIndicadorAR(float invAncho)
+        {
+            string texto;
+            Color color;
+
+            if (arReal)
+            {
+                texto = "● AR ACTIVO";
+                color = new Color(0.45f, 1f, 0.55f);
+            }
+            else if (compatibilidad && camaraLista)
+            {
+                texto = "● AR SIMULADO";
+                color = new Color(1f, 0.82f, 0.35f);
+            }
+            else
+            {
+                texto = "● AR NO DETECTADO";
+                color = new Color(1f, 0.45f, 0.45f);
+            }
+
+            GUI.Box(new Rect(invAncho - 244f, 86f, 230f, 30f), "", estiloPanel);
+            var estilo = new GUIStyle(estiloIndicador) { alignment = TextAnchor.MiddleRight };
+            estilo.normal.textColor = color;
+            GUI.Label(new Rect(invAncho - 238f, 88f, 218f, 26f), texto, estilo);
         }
 
         void DibujarCarga(float ancho, float alto, float invAncho)
@@ -805,6 +870,8 @@ namespace DeadShotAR
             string modo = arReal
                 ? "AR REAL CON ARCORE"
                 : camaraLista ? "ILUSIÓN RA CON CÁMARA" : "CÁMARA NO DISPONIBLE";
+            if (compatibilidad && camaraLista && texturaCamara != null)
+                modo += "  " + anchoTextura + "x" + altoTextura + " · " + anguloCamara + "º";
             GUI.Label(new Rect(60f, alto * 0.22f + 150f, 600f, 44f), modo, estiloCentro);
 
             GUI.Label(new Rect(80f, alto * 0.22f + 205f, 560f, 110f),
