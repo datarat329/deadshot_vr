@@ -1,0 +1,12 @@
+Library/
+Temp/
+Logs/
+UserSettings/
+obj/
+.vs/
+.vscode/
+*.csproj
+*.sln
+*.slnx
+apk-build.log
+import.log

@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Investigación Realidad Aumentada y Realidad Virtual</title>
+<style>
+  @page { size: A4; margin: 18mm 16mm; }
+  body { font-family: "Segoe UI", Arial, sans-serif; font-size: 11.5pt; line-height: 1.45; color: #222; }
+  h1 { font-size: 22pt; color: #3d1b57; margin: 0 0 4pt 0; }
+  h2 { font-size: 14pt; color: #5a2b7a; border-bottom: 2px solid #d8c6e8; padding-bottom: 3pt; margin-top: 18pt; }
+  h3 { font-size: 12pt; color: #3d1b57; margin: 12pt 0 4pt 0; }
+  p { margin: 5pt 0; text-align: justify; }
+  ul { margin: 4pt 0 8pt 0; }
+  li { margin: 2pt 0; }
+  table { border-collapse: collapse; width: 100%; margin: 8pt 0; font-size: 10.5pt; }
+  th { background: #3d1b57; color: white; text-align: left; padding: 5pt; }
+  td { border: 1px solid #b8a6c8; padding: 5pt; vertical-align: top; }
+  .portada { text-align: center; padding-top: 60pt; }
+  .portada h1 { font-size: 28pt; }
+  .datos { font-size: 12pt; margin-top: 30pt; }
+  .nota { background: #f2ecf7; border-left: 4px solid #7b4ea3; padding: 8pt; margin: 10pt 0; }
+  .pagebreak { page-break-before: always; }
+</style>
+</head>
+<body>
+
+<div class="portada">
+  <h1>Realidad Aumentada y Realidad Virtual</h1>
+  <p style="font-size:14pt;">Investigación y aplicación en Unity</p>
+  <div class="datos">
+    <strong>Emmanuel Del R.</strong><br>
+    Matrícula: 1-22-0100<br>
+    Actividad: Videojuego FPS con realidad aumentada (DeadShot AR)
+  </div>
+</div>
+
+<div class="pagebreak"></div>
+
+<h2>1. Realidad Aumentada</h2>
+
+<h3>Definición</h3>
+<p>La realidad aumentada (RA) es una tecnología que mezcla imágenes, sonidos o datos digitales con lo que una persona ve en el mundo físico. No sustituye el entorno real: lo complementa. Para lograrlo, un dispositivo —normalmente una cámara de teléfono o unas gafas— captura la escena, un algoritmo calcula dónde está el aparato en el espacio y después dibuja los elementos virtuales encima, alineados con los objetos reales y en tiempo real. Un ejemplo sencillo es una calavera digital que parece estar flotando sobre la mesa donde apunta la cámara.</p>
+
+<h3>Padre de la realidad aumentada</h3>
+<p>El término fue acuñado por <strong>Tom Caudell</strong> en 1990, mientras trabajaba en Boeing con sistemas de ayuda para el ensamblaje de cables. Sin embargo, quien le dio una forma científica y la divulgó fue <strong>Ronald Azuma</strong>: en 1997 publicó una definición muy citada y un resumen de los problemas técnicos de la RA (registro, seguimiento, visualización y calado). Por eso a Azuma se le conoce como el padre de la realidad aumentada moderna, mientras que Caudell es quien puso el nombre.</p>
+
+<h3>Niveles de realidad aumentada</h3>
+<ul>
+  <li><strong>Nivel 1 — Superposición bidimensional:</strong> se muestra información plano sobre la imagen de la cámara (texto, flechas, subtítulos). No hay understanding real de la escena; sirve como capa de información.</li>
+  <li><strong>Nivel 2 — Anclaje tridimensional:</strong> el sistema detecta planos y puntos de seguimiento (SLAM) y coloca modelos 3D que permanecen en su sitio mientras el usuario se mueve. Es el nivel que usa el juego de esta actividad.</li>
+  <li><strong>Nivel 3 — Comprensión del entorno:</strong> además de anclar objetos, la aplicación entiende superficies, iluminación, oclusiones y puede compartir la misma experiencia entre varios dispositivos (RA colaborativa o persistente).</li>
+</ul>
+
+<h3>Características principales</h3>
+<ul>
+  <li>Combina lo real y lo virtual en una sola vista.</li>
+  <li>Funciona en tiempo real: si el usuario mueve el teléfono, el objeto virtual responde al instante.</li>
+  <li>Requiere <em>registro</em> o alineación: el elemento digital debe coincidir con la posición y orientación del mundo físico.</li>
+  <li>Usa seguimiento (SLAM, marcadores o GPS) para saber dónde está la cámara.</li>
+  <li>Permite interacción: tocar, arrastrar o disparar a los objetos aumentados.</li>
+  <li>Escala real: un objeto de 20 cm ocupa 20 cm en el mundo del usuario.</li>
+</ul>
+
+<h3>Tipos de realidad aumentada</h3>
+<ul>
+  <li><strong>Basada en marcadores:</strong> reconoce una imagen impresa o un código (por ejemplo un VuMark o un QR) y coloca contenido encima. Es estable y fácil de detectar, pero necesita el marcador visible.</li>
+  <li><strong>Sin marcadores (markerless):</strong> detecta planos y puntos de características naturales con SLAM; no necesita imágenes previas. ARCore y ARKit trabajan así.</li>
+  <li><strong>Basada en ubicación:</strong> usa GPS, brújula y acelerómetro para situar información en un lugar geográfico (típico de juegos de realidad aumentada al aire libre).</li>
+  <li><strong>Proyección:</strong> proyecta luz sobre superficies reales, como un proyector que dibuja una interfaz sobre una mesa.</li>
+  <li><strong>Reconocimiento de objetos o imágenes:</strong> identifica un producto, un cartel o una cara y muestra contenido asociado.</li>
+</ul>
+
+<h3>Ventajas</h3>
+<ul>
+  <li>No aísla al usuario: sigue viendo lo que ocurre a su alrededor.</li>
+  <li>No hace falta un visor caro; un teléfono compatible suele bastar.</li>
+  <li>Muy útil para entrenamiento, mantenimiento, turismo, educación y compras (probar muebles en casa).</li>
+  <li>El mundo real aporta contexto, lo que hace las experiencias más naturales.</li>
+</ul>
+
+<h3>Desventajas</h3>
+<ul>
+  <li>El seguimiento depende de la iluminación y de que haya texturas; una pared blanca o la oscuridad fallan.</li>
+  <li>La batería se consume rápido por usar cámara y cómputo visual continuo.</li>
+  <li>Puede haber latencia o <em>drift</em> (el objeto se desplaza respecto al mundo real).</li>
+  <li>Hay menos sensación de inmersión que en la realidad virtual.</li>
+  <li>Requiere permisos de cámara y compatibilidad de dispositivo (en Android, ARCore).</li>
+</ul>
+
+<div class="pagebreak"></div>
+
+<h2>2. Realidad Virtual</h2>
+
+<h3>Definición</h3>
+<p>La realidad virtual (RV) crea un entorno digital que reemplaza completamente lo que ve el usuario. Mediante un visor estereoscópico y sensores de movimiento, el cerebro recibe dos imágenes ligeramente distintas y percibe profundidad. Cuando la persona gira la cabeza, la vista gira con ella, lo que produce la sensación de estar dentro del mundo simulado. A diferencia de la RA, aquí no se ve la habitación real.</p>
+
+<h3>Tipos de realidad virtual</h3>
+<ul>
+  <li><strong>Inmersiva completa:</strong> visor cerrado (Quest, Varjo, Vive) que oculta el entorno y sigue la cabeza y las manos con six degrees of freedom (6DoF).</li>
+  <li><strong>Semi-inmersiva:</strong> visores o pantallas que dejan ver algo del mundo real, como gafas de realidad mixta con cámaras de paso.</li>
+  <li><strong>No inmersiva o de escritorio:</strong> una pantalla normal muestra un mundo 3D con el que se interactúa con teclado y ratón; hay profundidad, pero no sensación de presencia.</li>
+  <li><strong>360° / vídeo estereoscópico:</strong> el usuario mira alrededor, pero no puede moverse libremente dentro de la escena (3DoF).</li>
+  <li>Por escala: <em>sentado</em> (experiencia fija), <em>de pie</em> y <em>escala de sala</em> (el usuario camina dentro de un espacio delimitado).</li>
+</ul>
+
+<h3>Ventajas</h3>
+<ul>
+  <li>Alta sensación de presencia: es la mejor opción para entrenamientos peligrosos o costosos.</li>
+  <li>Control total del escenario: se puede repetir una situación exacta las veces que haga falta.</li>
+  <li>El movimento de cabeza y manos es natural con 6DoF, lo que mejora la interacción.</li>
+  <li>Permite experiencias sociales compartidas mediante avatares.</li>
+</ul>
+
+<h3>Desventajas</h3>
+<ul>
+  <li>Equipo más caro y con cables o batería limitada.</li>
+  <li>Mareo o fatiga visual (cibermareo) si la tasa de fotogramas baja o el movimiento artificial es brusco.</li>
+  <li>Aísla del entorno: hay riesgo de chocar con objetos reales si no se delimita el área.</li>
+  <li>Requiere más potencia gráfica y espacio de juego.</li>
+</ul>
+
+<h2>3. Diferencia entre RA y RV</h2>
+<table>
+  <tr><th>Aspecto</th><th>Realidad Aumentada</th><th>Realidad Virtual</th></tr>
+  <tr><td>Entorno</td><td>Mundo real con objetos digitales encima</td><td>Mundo completamente digital</td></tr>
+  <tr><td>Dispositivo</td><td>Teléfono, tableta o gafas transparentes</td><td>Visor cerrado o pantalla con seguimiento</td></tr>
+  <tr><td>Seguimiento</td><td>Cámara + SLAM, marcadores o GPS</td><td>Sensores internos del visor y controladores</td></tr>
+  <tr><td>Presencia</td><td>Parcial; el usuario sigue consciente de su entorno</td><td>Alta; sensación de estar dentro</td></tr>
+  <tr><td>Interacción</td><td>Toque en pantalla, gestos o marcadores</td><td>Controladores, manos, mirada</td></tr>
+  <tr><td>Coste</td><td>Bajo si se usa el propio móvil</td><td>Medio o alto</td></tr>
+  <tr><td>Ejemplo</td><td>Calaveras flotantes sobre una mesa</td><td>Recorrer una nave espacial con visor</td></tr>
+</table>
+<p>En resumen: la RA <em>añade</em>, la RV <em>sustituye</em>. La RA necesita entender el lugar donde está; la RV necesita construir un lugar convincente.</p>
+
+<div class="pagebreak"></div>
+
+<h2>4. RA y RV en videojuegos</h2>
+<p>La RA lleva el juego al espacio del jugador. <em>Pokémon GO</em> popularizó la captura de criaturas sobre calles reales usando GPS y cámara; <em>Minecraft Earth</em> permitía construir sobre mesas y suelo; títulos como <em>AR Dragon</em> o <em>The Walking Dead: Our World</em> usan detección de planos para colocar personajes. En todos ellos, el entorno físico es el escenario y el reto está en integrar bien los modelos con la luz y la perspectiva reales.</p>
+<p>La RV, por su parte, apuesta por la inmersión. <em>Beat Saber</em> aprovecha el seguimiento de manos para un ritmo muy físico; <em>Half-Life: Alyx</em> muestra cómo una narrativa diseñada para 6DoF cambia la manera de explorar; <em>VRChat</em> convierte la presencia social en el propio juego; y <em>Resident Evil 7</em> demostró que el terror funciona especialmente bien cuando el jugador no puede ver su sala. La RV exige diseñar el movimiento con cuidado para no marear; la RA exige diseñar la colocación con cuidado para que el objeto no «flote» mal.</p>
+
+<h2>5. RA y RV en Unity</h2>
+<p>Unity trabaja con XR Through <strong>XR Plug-in Management</strong>, un panel donde se activa el proveedor según la plataforma (ARCore en Android, ARKit en iOS, OpenXR para visores de RV). encima de ese proveedor se coloca <strong>AR Foundation</strong>, una capa común que ofrece sesión, cámara de fondo, detección de planos, raycasts, anclas, imágenes y nubes de puntos con una sola API. Así, el mismo código sirve para Android y iOS aunque debajo use motores distintos.</p>
+<p>Para la interacción está el <strong>XR Interaction Toolkit</strong>, que aporta controladores, rayos de selección y movimiento de sala. En RV se suele usar además <strong>OpenXR</strong> como estándar para que un mismo build funcione en varios visores. El flujo de trabajo habitual es: instalar los paquetes, activar el proveedor en Project Settings, crear un <em>AR Session</em> y un <em>XR Origin</em> con cámara, añadir los gestores que se necesiten y compilar para el dispositivo. Uno de los errores más frecuentes es olvidar activar el proveedor: los componentes existen, pero no hay subsistema que los alimente y no aparece nada.</p>
+
+<h2>6. Vuforia en Unity</h2>
+<p>Vuforia es un motor de realidad aumentada de PTC que se integra en Unity como paquete. Su punto fuerte es el reconocimiento visual: puede detectar imágenes y modelos 3D previamente registrados en una base de datos de objetivos, y también dispone de <em>Ground Plane</em> para apoyar contenido en el suelo y de <em>VuMark</em> para códigos visuales propios. Se usa mucho en catálogos, embalajes y material educativo porque el seguimiento de una imagen impresa es muy estable.</p>
+<p>Frente a AR Foundation, Vuforia requiere cuenta y clave de licencia (el plan gratuito tiene límites) y su base de objetivos debe subirse al portal de desarrollo. AR Foundation, en cambio, es gratuito y está más orientado a RA sin marcadores del teléfono. Para este trabajo se eligió AR Foundation + ARCore porque el juego escanea la habitación y coloca calaveras sobre cualquier plano detectado, sin exigir imágenes impresas ni licencia externa.</p>
+
+<h2>7. Actividad desarrollada: DeadShot AR</h2>
+<p>Se creó un juego de disparos en realidad aumentada con Unity 6000.6.4f1 y AR Foundation 6.7.1 sobre ARCore. Al iniciar, la aplicación pide permiso de cámara y empieza a buscar superficies horizontales; un anillo en el centro indica que hay un plano válido. Poco a poco aparecen calaveras flotantes ancladas a esos planos, que suben y bajan suavemente y giran sobre sí mismas.</p>
+<p>El jugador toca una calavera para lanzarle un hechizo luminoso: el proyectil viaja desde la cámara, la calavera se destruye y se suman 25 puntos. Hay 14 hechizos y 90 segundos; al completar 8 calaveras se muestra la victoria y, si se agotan los hechizos o el tiempo, se muestra la derrota. Ambos estados permiten volver a jugar. La interfaz muestra puntos, hechizos restantes, calaveras destruidas, tiempo y, en la esquina superior derecha, el nombre y la matrícula del alumno, tal como pide la consigna.</p>
+<p>El código se organizó en tres piezas: <em>ARSkullGame</em> controla sesión, generación, disparos, puntuación e interfaz; <em>FloatingSkull</em> gestiona la animación y la destrucción de cada calavera; y <em>ARBuild</em> genera la escena, configura el proveedor ARCore y compila el APK. El resultado final se entrega como archivo APK instalable en Android.</p>
+
+<div class="nota">
+  <strong>Conclusión personal.</strong> La parte más difícil no fue programar los disparos, sino conseguir que lo virtual pareciera estar apoyado sobre el mundo real: hay que calibrar la altura de las calaveras, evitar que se coloquen demasiado lejos y esperar a que el seguimiento esté estable. Comprobar la escena en el teléfono enseñó más que cualquier tutorial, porque los problemas de luz y de escala solo aparecen en la práctica.
+</div>
+
+</body>
+</html>

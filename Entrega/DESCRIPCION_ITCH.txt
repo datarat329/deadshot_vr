@@ -1,0 +1,16 @@
+DeadShot AR - Cazador de Calaveras
+
+Un FPS de realidad aumentada para Android: escanea tu entorno con la cámara, haz aparecer calaveras flotantes sobre el suelo o la mesa y dispárale a cada una con un toque.
+
+CONTROLES
+- Mueve el teléfono lentamente para detectar superficies.
+- Toca una calavera para lanzar un hechizo.
+- Cada calavera vale 25 puntos. Tienes 14 hechizos y 90 segundos.
+
+NECESITA
+- Teléfono Android compatible con ARCore (Google Play Services for AR).
+- Permiso de cámara.
+
+Incluye menú de victoria/derrota y el nombre y matrícula del autor en la esquina superior derecha.
+
+Hecho en Unity 6000.6.4f1 con AR Foundation y ARCore por Emmanuel Del R. (1-22-0100).
