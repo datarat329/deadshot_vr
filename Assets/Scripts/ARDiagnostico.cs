@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
@@ -9,6 +10,7 @@ namespace DeadShotAR
     /// <summary>
     /// Diagnóstico mínimo: muestra en pantalla el estado real de la sesión ARCore.
     /// No tiene cámara alternativa, giroscopio ni lógica de juego: solo observa.
+    /// Todo el dibujado está protegido para que un error nunca deje la pantalla vacía.
     /// </summary>
     public class ARDiagnostico : MonoBehaviour
     {
@@ -19,37 +21,24 @@ namespace DeadShotAR
         readonly List<string> historial = new List<string>();
         GUIStyle estilo;
         GUIStyle estiloTitulo;
-        Texture2D fondo;
+        string ultimoError = "";
 
         void OnEnable()
         {
             ARSession.stateChanged += AlCambiarEstado;
+            Application.logMessageReceived += AlRegistrarLog;
         }
 
         void OnDisable()
         {
             ARSession.stateChanged -= AlCambiarEstado;
+            Application.logMessageReceived -= AlRegistrarLog;
         }
 
-        void Start()
+        void AlRegistrarLog(string condicion, string traza, LogType tipo)
         {
-            estilo = new GUIStyle(GUI.skin.label)
-            {
-                fontSize = 26,
-                wordWrap = true,
-                normal = { textColor = Color.white }
-            };
-            estiloTitulo = new GUIStyle(estilo)
-            {
-                fontSize = 34,
-                fontStyle = FontStyle.Bold,
-                normal = { textColor = new Color(1f, 0.78f, 0.3f) }
-            };
-            fondo = new Texture2D(1, 1);
-            fondo.SetPixel(0, 0, new Color(0.03f, 0.03f, 0.05f, 0.88f));
-            fondo.Apply();
-
-            Registrar("Inicio de la escena. Estado=" + ARSession.state);
+            if (tipo != LogType.Error && tipo != LogType.Exception) return;
+            ultimoError = condicion + "\n" + traza;
         }
 
         void AlCambiarEstado(ARSessionStateChangedEventArgs e)
@@ -61,69 +50,116 @@ namespace DeadShotAR
         {
             string linea = Time.timeSinceLevelLoad.ToString("0.0") + " s  " + texto;
             historial.Add(linea);
-            if (historial.Count > 9) historial.RemoveAt(0);
+            if (historial.Count > 8) historial.RemoveAt(0);
             Debug.Log("[DeadShot Diag] " + linea);
+        }
+
+        /// <summary>
+        /// Crea los estilos sin depender de GUI.skin, que en Android todavía no
+        /// existe cuando se llama a Start. Se ejecuta dentro de OnGUI.
+        /// </summary>
+        void AsegurarEstilos()
+        {
+            if (estilo != null) return;
+
+            estilo = new GUIStyle
+            {
+                fontSize = Mathf.Max(18, Mathf.RoundToInt(Screen.height * 0.035f)),
+                wordWrap = true,
+                alignment = TextAnchor.UpperLeft
+            };
+            estilo.normal.textColor = Color.white;
+
+            estiloTitulo = new GUIStyle(estilo)
+            {
+                fontSize = estilo.fontSize + 8,
+                fontStyle = FontStyle.Bold
+            };
+            estiloTitulo.normal.textColor = new Color(1f, 0.78f, 0.3f);
+
+            Registrar("Panel listo. Estado=" + ARSession.state);
         }
 
         void OnGUI()
         {
-            float ancho = Mathf.Min(Screen.width - 20f, 1000f);
-            float alto = Mathf.Min(Screen.height - 20f, 900f);
-            float x = 10f;
-            float y = 10f;
+            // Primero dibujamos algo sí o sí, aunque el resto falle.
+            var rect = new Rect(8f, 8f, Mathf.Max(320f, Screen.width - 16f),
+                Mathf.Max(240f, Screen.height - 16f));
+            GUI.Box(rect, "");
 
-            GUI.DrawTexture(new Rect(x, y, ancho, alto), fondo);
-
-            var estado = ARSession.state;
-            bool activo = estado == ARSessionState.SessionTracking;
-
-            GUI.Label(new Rect(x + 20f, y + 16f, ancho - 40f, 45f),
-                "DIAGNOSTICO ARCORE - DeadShot", estiloTitulo);
-            GUI.Label(new Rect(x + 20f, y + 66f, ancho - 40f, 42f),
-                activo ? "● SESION AR ACTIVA" : "● SESION AR NO ACTIVA",
-                new GUIStyle(estiloTitulo)
-                {
-                    normal = { textColor = activo ? new Color(0.4f, 1f, 0.5f) : new Color(1f, 0.45f, 0.45f) }
-                });
-
-            var sb = new StringBuilder();
-            sb.AppendLine("Estado: ").Append(estado);
-            sb.AppendLine("Motivo: ").Append(ARSession.notTrackingReason);
-
-            var general = XRGeneralSettings.Instance;
-            var manager = general != null ? general.Manager : null;
-            string loader = "sin manager";
-            string init = "n/d";
-            if (manager != null)
+            try
             {
-                init = manager.isInitializationComplete ? "completa" : "pendiente";
-                loader = manager.activeLoader == null ? "NINGUN loader activo" : manager.activeLoader.name;
-            }
-            sb.AppendLine("Loader: ").Append(loader);
-            sb.AppendLine("Inicializacion XR: ").Append(init);
+                AsegurarEstilos();
 
-            string permiso = "n/d";
+                var estado = ARSession.state;
+                bool activo = estado == ARSessionState.SessionTracking;
+
+                GUI.Label(new Rect(rect.x + 16f, rect.y + 10f, rect.width - 32f, 44f),
+                    "DIAGNOSTICO ARCORE - DeadShot", estiloTitulo);
+
+                var estiloEstado = new GUIStyle(estiloTitulo);
+                estiloEstado.normal.textColor = activo
+                    ? new Color(0.4f, 1f, 0.5f)
+                    : new Color(1f, 0.45f, 0.45f);
+                GUI.Label(new Rect(rect.x + 16f, rect.y + 52f, rect.width - 32f, 42f),
+                    activo ? "SESION AR ACTIVA" : "SESION AR NO ACTIVA", estiloEstado);
+
+                float y = rect.y + 100f;
+                float altoLinea = estilo.fontSize + 6f;
+
+                var sb = new StringBuilder();
+                sb.Append("Estado: ").AppendLine(estado.ToString());
+                sb.Append("Motivo: ").AppendLine(ARSession.notTrackingReason.ToString());
+
+                var general = XRGeneralSettings.Instance;
+                var manager = general != null ? general.Manager : null;
+                string loader = "sin manager";
+                string init = "n/d";
+                if (manager != null)
+                {
+                    init = manager.isInitializationComplete ? "completa" : "pendiente";
+                    loader = manager.activeLoader == null
+                        ? "NINGUN loader activo"
+                        : manager.activeLoader.name;
+                }
+                sb.Append("Loader: ").AppendLine(loader);
+                sb.Append("Inicializacion XR: ").AppendLine(init);
+
+                string permiso = "n/d";
 #if UNITY_ANDROID && !UNITY_EDITOR
-            permiso = UnityEngine.Android.Permission.HasUserAuthorizedPermission(
-                UnityEngine.Android.Permission.Camera) ? "concedido" : "denegado";
+                permiso = UnityEngine.Android.Permission.HasUserAuthorizedPermission(
+                    UnityEngine.Android.Permission.Camera) ? "concedido" : "denegado";
 #endif
-            sb.AppendLine("Permiso de camara: ").Append(permiso);
+                sb.Append("Permiso de camara: ").AppendLine(permiso);
 
-            string camara = camaraAR == null ? "sin ARCameraManager"
-                : (camaraAR.subsystem == null ? "sin subsystem de camara" : "subsystem de camara presente");
-            sb.AppendLine("Camara AR: ").Append(camara);
+                string camara = camaraAR == null ? "sin ARCameraManager"
+                    : (camaraAR.subsystem == null ? "sin subsystem de camara" : "subsystem de camara presente");
+                sb.Append("Camara AR: ").AppendLine(camara);
+                sb.Append("Planos detectados: ").AppendLine(planos == null ? "0" : planos.trackables.count.ToString());
+                sb.Append("Sesion habilitada: ").AppendLine(sesion == null ? "n/d" : sesion.enabled.ToString());
+                sb.Append("Pantalla: ").Append(Screen.width).Append("x").AppendLine(Screen.height.ToString());
+                sb.Append("Tiempo: ").Append(Time.timeSinceLevelLoad.ToString("0.0")).AppendLine(" s");
 
-            int numeroPlanos = planos == null ? 0 : planos.trackables.count;
-            sb.AppendLine("Planos detectados: ").Append(numeroPlanos);
-            sb.AppendLine("Sesion habilitada: ").Append(sesion == null ? "n/d" : sesion.enabled.ToString());
-            sb.AppendLine("Pantalla: ").Append(Screen.width).Append("x").Append(Screen.height);
-            sb.AppendLine("Tiempo: ").Append(Time.timeSinceLevelLoad.ToString("0.0")).Append(" s");
+                GUI.Label(new Rect(rect.x + 16f, y, rect.width - 32f, 12f * altoLinea), sb.ToString(), estilo);
+                y += 12f * altoLinea + 8f;
 
-            GUI.Label(new Rect(x + 20f, y + 116f, ancho - 40f, 430f), sb.ToString(), estilo);
+                if (!string.IsNullOrEmpty(ultimoError))
+                {
+                    GUI.Label(new Rect(rect.x + 16f, y, rect.width - 32f, 160f),
+                        "ERROR:\n" + ultimoError, estilo);
+                    y += 160f;
+                }
 
-            var hist = new StringBuilder("HISTORIAL:\n");
-            foreach (var linea in historial) hist.AppendLine(linea);
-            GUI.Label(new Rect(x + 20f, y + 560f, ancho - 40f, alto - 580f), hist.ToString(), estilo);
+                var hist = new StringBuilder("HISTORIAL:\n");
+                foreach (var linea in historial) hist.AppendLine(linea);
+                GUI.Label(new Rect(rect.x + 16f, y, rect.width - 32f, Mathf.Max(60f, rect.y + rect.height - y - 12f)),
+                    hist.ToString(), estilo);
+            }
+            catch (Exception e)
+            {
+                GUI.Label(new Rect(rect.x + 16f, rect.y + 10f, rect.width - 32f, rect.height - 20f),
+                    "ERROR EN EL PANEL:\n" + e, estilo ?? new GUIStyle());
+            }
         }
     }
 }
