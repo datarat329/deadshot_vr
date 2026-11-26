@@ -30,7 +30,7 @@ namespace DeadShotAR.Editor
         public static void BuildApk()
         {
             string raiz = Path.GetDirectoryName(Application.dataPath);
-            string apk = Path.Combine(raiz, "Builds", "DeadShotAR.apk");
+            string apk = Path.Combine(raiz, "Builds", "DeadShot.apk");
             string informePath = Path.Combine(raiz, "Builds", "build-result.txt");
             Directory.CreateDirectory(Path.GetDirectoryName(apk));
 
@@ -104,9 +104,9 @@ namespace DeadShotAR.Editor
             Debug.Log("[DeadShot AR] SDK=" + AndroidExternalToolsSettings.sdkRootPath +
                       " | JDK=" + AndroidExternalToolsSettings.jdkRootPath);
 
-            PlayerSettings.companyName = "DeadShot AR";
-            PlayerSettings.productName = "DeadShot AR - Cazador de Calaveras";
-            PlayerSettings.bundleVersion = "1.0";
+            PlayerSettings.companyName = "DeadShot";
+            PlayerSettings.productName = "DeadShot";
+            PlayerSettings.bundleVersion = "1.1";
             PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, "com.deadshot.ar");
             PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel26;
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;

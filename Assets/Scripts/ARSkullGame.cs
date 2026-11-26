@@ -1,15 +1,16 @@
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 using UnityEngine.XR.ARFoundation;
 using UnityEngine.XR.ARSubsystems;
+using UnityEngine.XR.Management;
 
 namespace DeadShotAR
 {
     /// <summary>
-    /// DeadShot AR: escanea el entorno, coloca calaveras flotantes sobre los planos
-    /// detectados y permite dispararles con un toque en la pantalla del teléfono.
+    /// DeadShot: escanea el entorno con ARCore cuando está disponible y coloca
+    /// calaveras flotantes que se destruyen tocándolas. En equipos sin ARCore
+    /// usa la cámara real y el giroscopio para crear una ilusión de RA.
     /// </summary>
     public class ARSkullGame : MonoBehaviour
     {
@@ -29,8 +30,18 @@ namespace DeadShotAR
         public const string NombreAlumno = "Emmanuel Del R.";
         public const string Matricula = "1-22-0100";
 
+        enum EstadoJuego { Cargando, Menu, Jugando, Terminado }
+
         readonly List<FloatingSkull> calaveras = new List<FloatingSkull>();
         readonly List<ARRaycastHit> impactosAR = new List<ARRaycastHit>();
+
+        EstadoJuego estado;
+        string estadoCarga = "Preparando DeadShot...";
+        bool arReal;
+        bool compatibilidad;
+        bool camaraLista;
+        bool permisoCamara;
+        bool modoGiro;
 
         int puntos;
         int hechizos;
@@ -42,20 +53,20 @@ namespace DeadShotAR
         bool ganado;
         string mensaje = "";
         float mensajeHasta;
+        Coroutine rutinaGeneracion;
 
         GUIStyle estiloTexto;
         GUIStyle estiloPanel;
         GUIStyle estiloBoton;
         GUIStyle estiloNombre;
         GUIStyle estiloCentro;
+        GUIStyle estiloTitulo;
         Texture2D texPanel;
         Texture2D texBoton;
         Material materialRayo;
         Material materialFondo;
         GameObject fondoGo;
         WebCamTexture texturaCamara;
-        bool compatibilidad;
-        bool modoGiro;
         int anchoTextura;
         int altoTextura;
 
@@ -70,65 +81,76 @@ namespace DeadShotAR
             if (!planeManager) planeManager = FindAnyObjectByType<ARPlaneManager>();
 
             if (!prefabCalavera)
-                Debug.LogWarning("[DeadShot AR] Falta el prefab de calavera; se creará una de reserva.");
+                Debug.LogWarning("[DeadShot] Falta el prefab de calavera; se creará una de reserva.");
 
             InicializarEstilos();
         }
 
         void Start()
         {
-            puntos = 0;
-            hechizos = hechizosIniciales;
-            generadas = 0;
-            destruidas = 0;
-            tiempoRestante = duracionPartida;
-            siguienteAparicion = Time.time + 2f;
-            terminado = false;
-            mensaje = "Escanea lentamente el suelo o la mesa...";
-            mensajeHasta = 4f;
-
+            estado = EstadoJuego.Cargando;
             materialRayo = new Material(Shader.Find("Sprites/Default"));
             materialRayo.color = new Color(0.85f, 0.35f, 1f, 1f);
 
-            StartCoroutine(GenerarCalaveras());
-            StartCoroutine(DetectarCompatibilidad());
+            StartCoroutine(PrepararJuego());
         }
 
         /// <summary>
-        /// Comprueba si ARCore está funcionando. Si el equipo no es compatible o no
-        /// tiene instalado el servicio, activa el modo de cámara directa para que el
-        /// juego siga siendo jugable en cualquier teléfono.
+        /// Prepara sensores y cámara antes de mostrar el menú. La partida no empieza
+        /// hasta que el jugador pulsa Iniciar, así que el cronómetro no corre mientras
+        /// se muestra la pantalla de carga.
         /// </summary>
-        IEnumerator DetectarCompatibilidad()
+        IEnumerator PrepararJuego()
         {
-            yield return new WaitForSeconds(1.5f);
+            yield return new WaitForSeconds(0.5f);
 
-            float espera = 9f;
-            while (espera > 0f && !compatibilidad)
+            estadoCarga = "Detectando realidad aumentada...";
+            yield return StartCoroutine(DetectarAR());
+
+            if (!arReal)
             {
-                var estado = ARSession.state;
-                if (estado == ARSessionState.Unsupported)
+                estadoCarga = "Preparando la cámara del dispositivo...";
+                ActivarCompatibilidad();
+                yield return StartCoroutine(PrepararCamara());
+            }
+            else
+            {
+                camaraLista = true;
+                estadoCarga = "AR real detectado";
+            }
+
+            yield return new WaitForSeconds(0.4f);
+            estado = EstadoJuego.Menu;
+        }
+
+        IEnumerator DetectarAR()
+        {
+            yield return new WaitForSeconds(1f);
+
+            float espera = 6f;
+            while (espera > 0f)
+            {
+                var estadoAR = ARSession.state;
+                if (estadoAR == ARSessionState.Unsupported)
+                    yield break;
+
+                if (estadoAR == ARSessionState.SessionTracking &&
+                    planeManager != null && planeManager.trackables.count > 0)
                 {
-                    ActivarCompatibilidad();
+                    arReal = true;
                     yield break;
                 }
-
-                if (estado == ARSessionState.SessionTracking &&
-                    planeManager != null && planeManager.trackables.count > 0)
-                    yield break; // ARCore funciona: se mantiene el modo real.
 
                 espera -= Time.deltaTime;
                 yield return null;
             }
-
-            if (!compatibilidad) ActivarCompatibilidad();
         }
 
         void ActivarCompatibilidad()
         {
             if (compatibilidad) return;
             compatibilidad = true;
-            Debug.Log("[DeadShot AR] ARCore no disponible: se activa modo compatible con cámara directa.");
+            Debug.Log("[DeadShot] ARCore no disponible: se activa ilusión de RA con cámara y giroscopio.");
 
             if (sesionAR) sesionAR.enabled = false;
             if (planeManager) planeManager.enabled = false;
@@ -142,12 +164,17 @@ namespace DeadShotAR
                 var gestor = camara.GetComponent<ARCameraManager>();
                 if (gestor) gestor.enabled = false;
                 var pose = camara.GetComponent<ARPoseDriver>();
-                if (pose) pose.enabled = false; // Evita que ARCore sobrescriba la rotación del giroscopio.
+                if (pose) pose.enabled = false;
+
                 camara.clearFlags = CameraClearFlags.SolidColor;
                 camara.backgroundColor = new Color(0.03f, 0.03f, 0.05f);
             }
 
-            // Luz para que las calaveras se vean sin depender de la escena AR.
+            // ARCore puede mantener el permiso exclusivo de la cámara aunque sus
+            // componentes estén desactivados. Hay que liberar el loader antes de
+            // abrir WebCamTexture, si no la imagen queda negra.
+            LiberarLoaderAR();
+
             RenderSettings.ambientLight = new Color(0.35f, 0.32f, 0.4f);
             if (!FindAnyObjectByType<Light>())
             {
@@ -165,9 +192,108 @@ namespace DeadShotAR
                 Input.gyro.enabled = true;
                 Input.gyro.updateInterval = 0.016f;
             }
+        }
 
-            mensaje = "Escaneando tu entorno con la cámara...";
-            mensajeHasta = 8f;
+        static void LiberarLoaderAR()
+        {
+            var general = XRGeneralSettings.Instance;
+            var manager = general != null ? general.Manager : null;
+            if (manager == null || !manager.isInitializationComplete) return;
+
+            try
+            {
+                manager.DeinitializeLoader();
+                Debug.Log("[DeadShot] Loader de ARCore liberado antes de usar WebCamTexture.");
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogWarning("[DeadShot] No se pudo liberar el loader de ARCore: " + e.Message);
+            }
+        }
+
+        IEnumerator PrepararCamara()
+        {
+            camaraLista = false;
+
+#if UNITY_ANDROID && !UNITY_EDITOR
+            const string permiso = UnityEngine.Android.Permission.Camera;
+            if (!UnityEngine.Android.Permission.HasUserAuthorizedPermission(permiso))
+            {
+                estadoCarga = "Permite el acceso a la cámara";
+                UnityEngine.Android.Permission.RequestUserPermission(permiso);
+
+                float esperaPermiso = 15f;
+                while (!UnityEngine.Android.Permission.HasUserAuthorizedPermission(permiso) && esperaPermiso > 0f)
+                {
+                    esperaPermiso -= Time.deltaTime;
+                    yield return null;
+                }
+            }
+            permisoCamara = UnityEngine.Android.Permission.HasUserAuthorizedPermission(permiso);
+#else
+            Application.RequestUserAuthorization(UserAuthorization.WebCam);
+            permisoCamara = true;
+#endif
+
+            if (!permisoCamara)
+            {
+                estadoCarga = "Permiso de cámara denegado";
+                CrearFondo(CrearTexturaCuadricula());
+                yield break;
+            }
+
+            estadoCarga = "Abriendo la cámara...";
+            float espera = 12f;
+            while (espera > 0f)
+            {
+                WebCamDevice[] dispositivos = WebCamTexture.devices;
+                if (dispositivos.Length > 0)
+                {
+                    if (texturaCamara == null)
+                    {
+                        string nombre = null;
+                        foreach (var dispositivo in dispositivos)
+                        {
+                            if (!dispositivo.isFrontFacing) { nombre = dispositivo.name; break; }
+                        }
+                        if (string.IsNullOrEmpty(nombre)) nombre = dispositivos[0].name;
+
+                        // Sin resolución forzada: algunos teléfonos solo entregan
+                        // el tamaño nativo y fallan si se pide 1280x720.
+                        texturaCamara = new WebCamTexture(nombre);
+                        texturaCamara.Play();
+                    }
+
+                    if (texturaCamara.isPlaying && texturaCamara.width > 0)
+                    {
+                        CrearFondo(texturaCamara);
+                        camaraLista = true;
+                        estadoCarga = "Cámara lista";
+                        Debug.Log("[DeadShot] WebCamTexture activa: " +
+                                  texturaCamara.width + "x" + texturaCamara.height);
+                        yield break;
+                    }
+                }
+
+                espera -= Time.deltaTime;
+                yield return null;
+            }
+
+            estadoCarga = "No se pudo mostrar la cámara";
+            CrearFondo(CrearTexturaCuadricula());
+        }
+
+        /// <summary>Botón del menú para volver a intentarlo tras conceder el permiso.</summary>
+        public void ReintentarCamara()
+        {
+            if (texturaCamara != null)
+            {
+                texturaCamara.Stop();
+                Destroy(texturaCamara);
+                texturaCamara = null;
+            }
+            anchoTextura = 0;
+            altoTextura = 0;
             StartCoroutine(PrepararCamara());
         }
 
@@ -181,7 +307,7 @@ namespace DeadShotAR
                 {
                     pixeles[y * 64 + x] = (x < 3 || y < 3)
                         ? new Color(0.55f, 0.45f, 0.7f)
-                        : new Color(0.18f, 0.17f, 0.22f);
+                        : new Color(0.16f, 0.15f, 0.2f);
                 }
             }
             tex.SetPixels(pixeles);
@@ -190,81 +316,40 @@ namespace DeadShotAR
             return tex;
         }
 
-        IEnumerator PrepararCamara()
-        {
-#if UNITY_ANDROID && !UNITY_EDITOR
-            if (!UnityEngine.Android.Permission.HasUserAuthorizedPermission(
-                    UnityEngine.Android.Permission.Camera))
-                UnityEngine.Android.Permission.RequestUserPermission(
-                    UnityEngine.Android.Permission.Camera);
-#endif
-            Application.RequestUserAuthorization(UserAuthorization.WebCam);
-
-            float espera = 10f;
-            while (espera > 0f)
-            {
-                WebCamDevice[] dispositivos = WebCamTexture.devices;
-                if (dispositivos.Length > 0)
-                {
-                    string nombre = null;
-                    foreach (var dispositivo in dispositivos)
-                    {
-                        if (!dispositivo.isFrontFacing) { nombre = dispositivo.name; break; }
-                    }
-                    if (string.IsNullOrEmpty(nombre)) nombre = dispositivos[0].name;
-
-                    if (texturaCamara == null)
-                    {
-                        // Resolución por defecto: evita fallos en cámaras que no soportan 1280x720.
-                        texturaCamara = new WebCamTexture(nombre);
-                        texturaCamara.Play();
-                    }
-
-                    if (texturaCamara.isPlaying && texturaCamara.width > 0)
-                    {
-                        CrearFondo(texturaCamara);
-                        mensaje = "Ilusión de RA activada con la cámara";
-                        mensajeHasta = 4f;
-                        yield break;
-                    }
-                }
-
-                espera -= Time.deltaTime;
-                yield return null;
-            }
-
-            // Si la cámara no responde, se muestra un fondo tenue para no dejar pantalla negra.
-            CrearFondo(CrearTexturaCuadricula());
-            mensaje = "Cámara no disponible: revisa el permiso de cámara";
-            mensajeHasta = 8f;
-        }
-
         void CrearFondo(Texture textura)
         {
-            if (fondoGo || !camara) return;
+            if (!camara || textura == null) return;
 
-            var quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            quad.name = "FondoCamara";
-            Destroy(quad.GetComponent<Collider>());
-            quad.transform.SetParent(camara.transform, false);
+            if (!fondoGo)
+            {
+                var quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+                quad.name = "FondoCamara";
+                Destroy(quad.GetComponent<Collider>());
+                quad.transform.SetParent(camara.transform, false);
 
-            const float distancia = 8f;
-            float alto = 2f * Mathf.Tan(camara.fieldOfView * 0.5f * Mathf.Deg2Rad) * distancia;
-            float ancho = alto * Mathf.Max(0.1f, camara.aspect);
-            quad.transform.localPosition = new Vector3(0f, 0f, distancia);
-            quad.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
-            quad.transform.localScale = new Vector3(ancho, alto, 1f);
+                const float distancia = 8f;
+                float alto = 2f * Mathf.Tan(camara.fieldOfView * 0.5f * Mathf.Deg2Rad) * distancia;
+                float ancho = alto * Mathf.Max(0.1f, camara.aspect);
+                quad.transform.localPosition = new Vector3(0f, 0f, distancia);
+                quad.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+                quad.transform.localScale = new Vector3(ancho, alto, 1f);
 
-            var shader = Shader.Find("Unlit/Texture");
-            materialFondo = new Material(shader ? shader : Shader.Find("Unlit/Color"));
+                var shader = Shader.Find("Unlit/Texture");
+                if (!shader) shader = Shader.Find("Sprites/Default");
+                materialFondo = new Material(shader);
+                fondoGo = quad;
+            }
+
             materialFondo.mainTexture = textura;
-            quad.GetComponent<Renderer>().material = materialFondo;
-            fondoGo = quad;
+            materialFondo.mainTextureScale = Vector2.one;
+            materialFondo.mainTextureOffset = Vector2.zero;
+            fondoGo.GetComponent<Renderer>().material = materialFondo;
+            fondoGo.SetActive(true);
         }
 
         void ActualizarTexturaCamara()
         {
-            if (!compatibilidad || texturaCamara == null || materialFondo == null) return;
+            if (!camaraLista || texturaCamara == null || materialFondo == null) return;
             if (!texturaCamara.isPlaying || texturaCamara.width <= 0) return;
             if (texturaCamara.width == anchoTextura && texturaCamara.height == altoTextura) return;
 
@@ -273,28 +358,70 @@ namespace DeadShotAR
             float aspectoTextura = (float)anchoTextura / altoTextura;
             float aspectoPantalla = (float)Screen.width / Mathf.Max(1, Screen.height);
 
+            float escalaX = 1f;
+            float escalaY = 1f;
+            float offsetX = 0f;
+            float offsetY = 0f;
+
             if (aspectoTextura > aspectoPantalla)
             {
-                float visible = aspectoPantalla / aspectoTextura;
-                materialFondo.mainTextureScale = new Vector2(visible, 1f);
-                materialFondo.mainTextureOffset = new Vector2((1f - visible) * 0.5f, 0f);
+                escalaX = aspectoPantalla / aspectoTextura;
+                offsetX = (1f - escalaX) * 0.5f;
             }
             else
             {
-                float visible = aspectoTextura / aspectoPantalla;
-                materialFondo.mainTextureScale = new Vector2(1f, visible);
-                materialFondo.mainTextureOffset = new Vector2(0f, (1f - visible) * 0.5f);
+                escalaY = aspectoTextura / aspectoPantalla;
+                offsetY = (1f - escalaY) * 0.5f;
             }
+
+            if (texturaCamara.videoVerticallyMirrored)
+            {
+                escalaY = -escalaY;
+                offsetY = 1f - offsetY;
+            }
+
+            materialFondo.mainTextureScale = new Vector2(escalaX, escalaY);
+            materialFondo.mainTextureOffset = new Vector2(offsetX, offsetY);
+        }
+
+        public void ComenzarPartida()
+        {
+            if (rutinaGeneracion != null)
+            {
+                StopCoroutine(rutinaGeneracion);
+                rutinaGeneracion = null;
+            }
+
+            foreach (var skull in calaveras)
+                if (skull) Destroy(skull.gameObject);
+            calaveras.Clear();
+
+            puntos = 0;
+            hechizos = hechizosIniciales;
+            generadas = 0;
+            destruidas = 0;
+            tiempoRestante = duracionPartida;
+            siguienteAparicion = Time.time + Random.Range(2.2f, 3.5f);
+            terminado = false;
+            ganado = false;
+            mensaje = "Busca las calaveras girando el teléfono";
+            mensajeHasta = 3.5f;
+
+            estado = EstadoJuego.Jugando;
+            rutinaGeneracion = StartCoroutine(GenerarCalaveras());
         }
 
         IEnumerator GenerarCalaveras()
         {
-            while (!terminado)
+            while (estado == EstadoJuego.Jugando && !terminado)
             {
-                if (Time.time >= siguienteAparicion && calaveras.Count < 4 && generadas < calaverasTotales)
+                if (Time.time >= siguienteAparicion &&
+                    calaveras.Count < 3 &&
+                    generadas < calaverasTotales)
                 {
                     CrearCalaveraBuscandoPlano();
-                    siguienteAparicion = Time.time + Random.Range(1.2f, 2.1f);
+                    // Intervalo más largo y variable para que no aparezcan agrupadas.
+                    siguienteAparicion = Time.time + Random.Range(2.2f, 4.2f);
                 }
                 yield return null;
             }
@@ -302,59 +429,89 @@ namespace DeadShotAR
 
         void CrearCalaveraBuscandoPlano()
         {
-            Vector3 posicion =Vector3.zero;
+            Vector3 posicion = Vector3.zero;
             bool encontrado = false;
 
             if (modoGiro && camara != null)
             {
-                // Las calaveras se reparten alrededor del jugador: hay que girar el
-                // teléfono con el giroscopio para encontrarlas.
-                float angulo = (generadas * 47f + Random.Range(-18f, 18f)) * Mathf.Deg2Rad;
-                float radio = Random.Range(2.2f, 3.6f);
-                posicion = new Vector3(
-                    Mathf.Sin(angulo) * radio,
-                    Random.Range(-0.55f, 0.25f),
-                    Mathf.Cos(angulo) * radio);
-                encontrado = true;
+                // Se reparten en círculo alrededor del jugador, intentando concentrarlas.
+                for (int i = 0; i < 24 && !encontrado; i++)
+                {
+                    float angulo = Random.Range(0f, 360f) * Mathf.Deg2Rad;
+                    float radio = Random.Range(1.8f, 4.2f);
+                    Vector3 candidata = new Vector3(
+                        Mathf.Sin(angulo) * radio,
+                        Random.Range(-0.6f, 0.9f),
+                        Mathf.Cos(angulo) * radio);
+
+                    if (!PosicionMuyCercana(candidata, 1.6f))
+                    {
+                        posicion = candidata;
+                        encontrado = true;
+                    }
+                }
             }
             else if (!compatibilidad && raycastManager != null && camara != null)
             {
-                for (int i = 0; i < 14 && !encontrado; i++)
+                for (int i = 0; i < 18 && !encontrado; i++)
                 {
                     Vector2 punto = new Vector2(
-                        Random.Range(Screen.width * 0.18f, Screen.width * 0.82f),
-                        Random.Range(Screen.height * 0.22f, Screen.height * 0.78f));
+                        Random.Range(Screen.width * 0.14f, Screen.width * 0.86f),
+                        Random.Range(Screen.height * 0.18f, Screen.height * 0.82f));
 
                     impactosAR.Clear();
-                    if (raycastManager.Raycast(punto, impactosAR, TrackableType.PlaneWithinPolygon) && impactosAR.Count > 0)
+                    if (raycastManager.Raycast(punto, impactosAR, TrackableType.PlaneWithinPolygon) &&
+                        impactosAR.Count > 0)
                     {
-                        Vector3 p = impactosAR[0].pose.position;
-                        float dist = Vector3.Distance(p, camara.transform.position);
-                        if (dist > 0.6f && dist < 7f)
+                        Vector3 candidata = impactosAR[0].pose.position;
+                        float dist = Vector3.Distance(candidata, camara.transform.position);
+                        if (dist > 0.8f && dist < 7f && !PosicionMuyCercana(candidata, 1.3f))
                         {
-                            posicion = p;
+                            posicion = candidata;
                             encontrado = true;
                         }
                     }
                 }
             }
 
-            // Modo de prueba (editor / móvil sin ARCore): coloca calaveras delante de la cámara.
             if (!encontrado && camara != null)
             {
-                Vector3 adelante = camara.transform.forward;
-                adelante.y = 0f;
-                if (adelante.sqrMagnitude < 0.01f) adelante = Vector3.forward;
-                adelante.Normalize();
-                Vector3 lado = Vector3.Cross(Vector3.up, adelante);
-                posicion = camara.transform.position
-                           + adelante * Random.Range(1.4f, 2.6f)
-                           + lado * Random.Range(-0.9f, 0.9f);
-                posicion.y = camara.transform.position.y - 0.45f;
-                encontrado = true;
+                Vector3 adelante = ObtenerAdelante();
+                for (int i = 0; i < 16 && !encontrado; i++)
+                {
+                    float angulo = Random.Range(0f, 360f);
+                    float radio = Random.Range(1.5f, 3.4f);
+                    Vector3 candidata = camara.transform.position
+                                        + Quaternion.AngleAxis(angulo, Vector3.up) * adelante * radio;
+                    candidata.y = camara.transform.position.y + Random.Range(-0.7f, 0.7f);
+
+                    if (!PosicionMuyCercana(candidata, 1.5f))
+                    {
+                        posicion = candidata;
+                        encontrado = true;
+                    }
+                }
             }
 
             if (encontrado) InstanciarCalavera(posicion);
+        }
+
+        Vector3 ObtenerAdelante()
+        {
+            Vector3 adelante = camara.transform.forward;
+            adelante.y = 0f;
+            if (adelante.sqrMagnitude < 0.01f) adelante = Vector3.forward;
+            return adelante.normalized;
+        }
+
+        bool PosicionMuyCercana(Vector3 candidata, float distanciaMinima)
+        {
+            foreach (var skull in calaveras)
+            {
+                if (skull && Vector3.Distance(skull.transform.position, candidata) < distanciaMinima)
+                    return true;
+            }
+            return false;
         }
 
         void InstanciarCalavera(Vector3 posicion)
@@ -426,13 +583,12 @@ namespace DeadShotAR
                     new Quaternion(a.x, a.y, -a.z, -a.w);
             }
 
+            if (estado != EstadoJuego.Jugando) return;
+
             ActualizarReticle();
 
-            if (!terminado)
-            {
-                tiempoRestante -= Time.deltaTime;
-                if (tiempoRestante <= 0f) Finalizar(false, "Se acabó el tiempo");
-            }
+            tiempoRestante -= Time.deltaTime;
+            if (tiempoRestante <= 0f) Finalizar(false, "Se acabó el tiempo");
 
             if (Input.touchCount > 0 && Input.GetTouch(0).phase == TouchPhase.Began)
                 Disparar(Input.GetTouch(0).position);
@@ -444,16 +600,17 @@ namespace DeadShotAR
 
         void ActualizarReticle()
         {
-            if (compatibilidad)
+            if (compatibilidad || terminado)
             {
                 if (reticle) reticle.SetActive(false);
                 return;
             }
             if (!reticle || camara == null || raycastManager == null) return;
+
             impactosAR.Clear();
             bool visible = raycastManager.Raycast(new Vector2(Screen.width * 0.5f, Screen.height * 0.5f),
                 impactosAR, TrackableType.PlaneWithinPolygon);
-            reticle.SetActive(visible && !terminado);
+            reticle.SetActive(visible);
             if (visible)
             {
                 reticle.transform.position = impactosAR[0].pose.position;
@@ -463,7 +620,7 @@ namespace DeadShotAR
 
         void Disparar(Vector2 posicionPantalla)
         {
-            if (terminado || camara == null) return;
+            if (estado != EstadoJuego.Jugando || terminado || camara == null) return;
             if (hechizos <= 0)
             {
                 Finalizar(false, "Te quedaste sin hechizos");
@@ -510,7 +667,7 @@ namespace DeadShotAR
 
         public void CalaveraDestruida(FloatingSkull skull)
         {
-            if (terminado) return;
+            if (estado != EstadoJuego.Jugando || terminado) return;
             calaveras.Remove(skull);
             destruidas++;
             puntos += 25;
@@ -530,13 +687,14 @@ namespace DeadShotAR
             ganado = gana;
             mensaje = motivo;
             mensajeHasta = 999f;
+            estado = EstadoJuego.Terminado;
             if (reticle) reticle.SetActive(false);
-            Debug.Log("[DeadShot AR] " + motivo + " | Puntos: " + puntos);
+            Debug.Log("[DeadShot] " + motivo + " | Puntos: " + puntos);
         }
 
         void InicializarEstilos()
         {
-            texPanel = Textura(new Color(0.04f, 0.04f, 0.06f, 0.86f));
+            texPanel = Textura(new Color(0.04f, 0.04f, 0.06f, 0.88f));
             texBoton = Textura(new Color(0.35f, 0.12f, 0.5f, 0.95f));
 
             estiloTexto = new GUIStyle
@@ -547,11 +705,9 @@ namespace DeadShotAR
                 normal = { textColor = new Color(0.95f, 0.9f, 1f) }
             };
             estiloPanel = new GUIStyle { normal = { background = texPanel } };
-            // No usar GUI.skin aquí: solo se puede leer dentro de OnGUI y
-            // InicializarEstilos también se llama desde Awake.
             estiloBoton = new GUIStyle
             {
-                fontSize = 24,
+                fontSize = 26,
                 fontStyle = FontStyle.Bold,
                 alignment = TextAnchor.MiddleCenter,
                 normal = { background = texBoton, textColor = Color.white },
@@ -565,9 +721,14 @@ namespace DeadShotAR
             };
             estiloCentro = new GUIStyle(estiloTexto)
             {
-                fontSize = 30,
+                fontSize = 28,
                 alignment = TextAnchor.MiddleCenter,
                 normal = { textColor = Color.white }
+            };
+            estiloTitulo = new GUIStyle(estiloCentro)
+            {
+                fontSize = 64,
+                normal = { textColor = new Color(1f, 0.78f, 0.3f) }
             };
         }
 
@@ -591,25 +752,88 @@ namespace DeadShotAR
             float invAncho = Screen.width / escala;
             float invAlto = Screen.height / escala;
 
-            // HUD izquierdo.
+            switch (estado)
+            {
+                case EstadoJuego.Cargando:
+                    DibujarCarga(ancho, alto, invAncho);
+                    break;
+
+                case EstadoJuego.Menu:
+                    DibujarMenu(ancho, alto, invAncho);
+                    break;
+
+                case EstadoJuego.Jugando:
+                    DibujarPartida(invAncho, invAlto);
+                    break;
+
+                case EstadoJuego.Terminado:
+                    DibujarFinal(ancho, alto);
+                    break;
+            }
+
+            // Nombre y matrícula siempre visibles en la esquina superior derecha.
+            GUI.Box(new Rect(invAncho - 244f, 14f, 230f, 66f), "", estiloPanel);
+            GUI.Label(new Rect(invAncho - 234f, 20f, 210f, 56f),
+                NombreAlumno + "\n" + Matricula, estiloNombre);
+        }
+
+        void DibujarCarga(float ancho, float alto, float invAncho)
+        {
+            GUI.Box(new Rect(0f, 0f, ancho, alto), "", estiloPanel);
+            GUI.Label(new Rect(60f, alto * 0.32f, 600f, 90f), "DEADSHOT", estiloTitulo);
+            GUI.Label(new Rect(60f, alto * 0.32f + 100f, 600f, 50f),
+                estadoCarga, estiloCentro);
+
+            float progreso = Mathf.Repeat(Time.time * 0.55f, 1f);
+            GUI.Box(new Rect(120f, alto * 0.32f + 180f, 480f, 16f), "", estiloPanel);
+            GUI.color = new Color(0.55f, 1f, 0.85f, 0.9f);
+            GUI.DrawTexture(new Rect(122f, alto * 0.32f + 182f, 476f * progreso, 12f),
+                Texture2D.whiteTexture);
+            GUI.color = Color.white;
+
+            GUI.Label(new Rect(60f, alto * 0.32f + 230f, 600f, 40f),
+                "Preparando cámara y sensores...", estiloCentro);
+        }
+
+        void DibujarMenu(float ancho, float alto, float invAncho)
+        {
+            GUI.Box(new Rect(0f, 0f, ancho, alto), "", estiloPanel);
+            GUI.Label(new Rect(60f, alto * 0.22f, 600f, 90f), "DEADSHOT", estiloTitulo);
+            GUI.Label(new Rect(60f, alto * 0.22f + 92f, 600f, 46f),
+                "CAZADOR DE CALAVERAS", estiloCentro);
+
+            string modo = arReal
+                ? "AR REAL CON ARCORE"
+                : camaraLista ? "ILUSIÓN RA CON CÁMARA" : "CÁMARA NO DISPONIBLE";
+            GUI.Label(new Rect(60f, alto * 0.22f + 150f, 600f, 44f), modo, estiloCentro);
+
+            GUI.Label(new Rect(80f, alto * 0.22f + 205f, 560f, 110f),
+                "Gira el teléfono para encontrar las calaveras y tócalas para disparar.\n" +
+                "8 calaveras · 14 hechizos · 90 segundos", estiloCentro);
+
+            if (GUI.Button(new Rect(180f, alto * 0.22f + 340f, 360f, 82f), "INICIAR", estiloBoton))
+                ComenzarPartida();
+
+            if (compatibilidad && !camaraLista &&
+                GUI.Button(new Rect(210f, alto * 0.22f + 445f, 300f, 64f), "REINTENTAR CÁMARA", estiloBoton))
+                ReintentarCamara();
+        }
+
+        void DibujarPartida(float invAncho, float invAlto)
+        {
             GUI.Box(new Rect(14f, 14f, 410f, 74f), "", estiloPanel);
             GUI.Label(new Rect(26f, 20f, 390f, 30f),
                 "PUNTOS " + puntos + "     HECHIZOS " + hechizos, estiloTexto);
             GUI.Label(new Rect(26f, 50f, 390f, 30f),
-                "CALAVERAS " + destruidas + "/" + calaverasTotales + "     TIEMPO " + Mathf.CeilToInt(tiempoRestante) + "s", estiloTexto);
+                "CALAVERAS " + destruidas + "/" + calaverasTotales +
+                "     TIEMPO " + Mathf.CeilToInt(tiempoRestante) + "s", estiloTexto);
 
-            // Nombre y matrícula en la esquina superior derecha.
-            GUI.Box(new Rect(invAncho - 244f, 14f, 230f, 66f), "", estiloPanel);
-            GUI.Label(new Rect(invAncho - 234f, 20f, 210f, 56f),
-                NombreAlumno + "\n" + Matricula, estiloNombre);
-
-            // Punto de mira.
             GUI.color = new Color(1f, 1f, 1f, 0.8f);
-            GUI.DrawTexture(new Rect(invAncho * 0.5f - 2f, invAlto * 0.5f - 2f, 4f, 4f), Texture2D.whiteTexture);
+            GUI.DrawTexture(new Rect(invAncho * 0.5f - 2f, invAlto * 0.5f - 2f, 4f, 4f),
+                Texture2D.whiteTexture);
             GUI.color = Color.white;
 
-            // Línea de escaneo mientras se "escanea" la habitación en modo compatible.
-            if (compatibilidad && !terminado && Time.time < mensajeHasta)
+            if (compatibilidad && !arReal && Time.time < mensajeHasta)
             {
                 float yLinea = Mathf.PingPong(Time.time * 260f, invAlto);
                 GUI.color = new Color(0.5f, 1f, 0.9f, 0.35f);
@@ -617,34 +841,37 @@ namespace DeadShotAR
                 GUI.color = Color.white;
             }
 
-            if (mensajeHasta > 0f && Time.time < mensajeHasta && !terminado)
+            if (mensajeHasta > 0f && Time.time < mensajeHasta)
             {
                 GUI.Box(new Rect(invAncho * 0.5f - 250f, invAlto - 190f, 500f, 48f), "", estiloPanel);
-                GUI.Label(new Rect(invAncho * 0.5f - 240f, invAlto - 186f, 480f, 40f), mensaje, estiloCentro);
+                GUI.Label(new Rect(invAncho * 0.5f - 240f, invAlto - 186f, 480f, 40f),
+                    mensaje, estiloCentro);
             }
 
             if (compatibilidad)
             {
                 GUI.Box(new Rect(14f, invAlto - 74f, 350f, 44f), "", estiloPanel);
                 GUI.Label(new Rect(24f, invAlto - 70f, 330f, 36f),
-                    texturaCamara != null ? "ILUSIÓN RA CON CÁMARA" : "MODO CÁMARA", estiloTexto);
+                    camaraLista ? "ILUSIÓN RA CON CÁMARA" : "CÁMARA NO DISPONIBLE", estiloTexto);
             }
 
             GUI.Box(new Rect(invAncho * 0.5f - 330f, invAlto - 74f, 660f, 44f), "", estiloPanel);
             GUI.Label(new Rect(invAncho * 0.5f - 320f, invAlto - 70f, 640f, 36f),
                 "Toca una calavera para lanzar hechizos", estiloCentro);
+        }
 
-            if (terminado)
-            {
-                GUI.Box(new Rect(0f, 0f, ancho, alto), "", estiloPanel);
-                GUI.Label(new Rect(60f, alto * 0.32f, 600f, 80f),
-                    ganado ? "¡VICTORIA!" : "PARTIDA TERMINADA", estiloCentro);
-                GUI.Label(new Rect(60f, alto * 0.32f + 80f, 600f, 50f), mensaje, estiloCentro);
-                GUI.Label(new Rect(60f, alto * 0.32f + 140f, 600f, 50f),
-                    "PUNTUACIÓN FINAL: " + puntos, estiloCentro);
-                if (GUI.Button(new Rect(180f, alto * 0.32f + 230f, 360f, 70f), "VOLVER A JUGAR", estiloBoton))
-                    SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
-            }
+        void DibujarFinal(float ancho, float alto)
+        {
+            GUI.Box(new Rect(0f, 0f, ancho, alto), "", estiloPanel);
+            GUI.Label(new Rect(60f, alto * 0.30f, 600f, 90f),
+                ganado ? "¡VICTORIA!" : "PARTIDA TERMINADA", estiloTitulo);
+            GUI.Label(new Rect(60f, alto * 0.30f + 100f, 600f, 50f), mensaje, estiloCentro);
+            GUI.Label(new Rect(60f, alto * 0.30f + 160f, 600f, 50f),
+                "PUNTUACIÓN FINAL: " + puntos, estiloCentro);
+
+            if (GUI.Button(new Rect(180f, alto * 0.30f + 250f, 360f, 78f),
+                    "JUGAR DE NUEVO", estiloBoton))
+                ComenzarPartida();
         }
     }
 }

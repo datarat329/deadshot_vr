@@ -1,4 +1,4 @@
-# DeadShot AR — Cazador de Calaveras
+# DeadShot — Cazador de Calaveras
 
 Videojuego de disparos en **realidad aumentada** desarrollado en Unity 6000.6.4f1 para Android.
 El teléfono escanea el entorno con la cámara, detecta superficies horizontales y coloca calaveras
@@ -8,12 +8,14 @@ flotantes sobre ellas. El jugador les dispara con un toque en la pantalla.
 
 ## Cómo jugar
 
-1. Instala el APK en un teléfono Android compatible con ARCore y concede permiso de cámara.
-2. Mueve el teléfono lentamente hasta que aparezca el anillo de superficie detectada.
-3. Aparecerán calaveras flotantes sobre los planos encontrados.
-4. Toca una calavera para lanzarle un hechizo. Cada acierto suma 25 puntos.
-5. Tienes 14 hechizos y 90 segundos. Destruye 8 calaveras para ganar.
-6. Al terminar puedes volver a jugar.
+1. Instala `DeadShot.apk` y concede permiso de cámara cuando se solicite.
+2. Al abrir verás una **pantalla de carga** mientras se preparan cámara y sensores; el tiempo aún no corre.
+3. Después aparece el **menú inicial**: pulsa **INICIAR** para comenzar.
+4. Si hay ARCore, mueve el teléfono lentamente hasta que aparezca el anillo de superficie detectada.
+   Si no lo hay, gira el teléfono para recorrer la imagen de tu habitación con el giroscopio.
+5. Aparecerán calaveras flotantes repartidas; toca una para lanzarle un hechizo. Cada acierto suma 25 puntos.
+6. Tienes 14 hechizos y 90 segundos. Destruye 8 calaveras para ganar.
+7. Al terminar puedes volver a jugar sin reiniciar la aplicación.
 
 Si el aparato no tiene Google Play Services for AR o no es compatible con ARCore, el juego detecta
 esa situación y activa automáticamente un **modo de ilusión de RA**: muestra la imagen de la cámara
@@ -57,7 +59,8 @@ Desde la línea de comandos (con el módulo Android de Unity instalado):
 ```
 
 También se puede usar el menú `DeadShot AR > Generar escena y compilar APK` desde el editor.
-El resultado queda en `Builds/DeadShotAR.apk` junto a `build-result.txt`.
+El resultado queda en `Builds/DeadShot.apk` junto a `build-result.txt`. El nombre instalable de la
+aplicación también es `DeadShot`.
 
 ## Entrega
 
