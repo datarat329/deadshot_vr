@@ -9,8 +9,6 @@ using UnityEditor.SceneManagement;
 using UnityEditor.XR.Management;
 using UnityEditor.XR.Management.Metadata;
 using UnityEngine;
-using UnityEngine.InputSystem;
-using UnityEngine.InputSystem.XR;
 using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
 using UnityEngine.XR.ARCore;
@@ -210,27 +208,12 @@ namespace DeadShotAR.Editor
             camGo.AddComponent<ARCameraManager>();
             camGo.AddComponent<ARCameraBackground>();
 
-            // AR Foundation 6 mueve la cámara con TrackedPoseDriver (Input System).
-            // El compatibilidad con la entrada XR clásica se mantiene como respaldo:
-            // si el dispositivo de Input System no se registra, ARPoseDriver sigue
-            // moviendo la cámara. Sin ninguno de los dos, el vídeo avanza pero los
-            // objetos quedan pegados a la pantalla (sin tridimensionalidad).
-#pragma warning disable CS0618
-            camGo.AddComponent<ARPoseDriver>();
-#pragma warning restore CS0618
-
-            var poseDriver = camGo.AddComponent<TrackedPoseDriver>();
-            // ARCore expone devicePosition/deviceRotation; otros proveedores XR
-            // usan centerEyePosition/centerEyeRotation. Se enlazan las dos rutas
-            // para que la cámara siga al teléfono en cualquier caso.
-            poseDriver.positionInput = new InputActionProperty(new InputAction(
-                name: "Posicion del dispositivo", type: InputActionType.Value,
-                binding: "<HandheldARInputDevice>/devicePosition,<XRHMD>/centerEyePosition",
-                expectedControlType: "Vector3"));
-            poseDriver.rotationInput = new InputActionProperty(new InputAction(
-                name: "Rotacion del dispositivo", type: InputActionType.Value,
-                binding: "<HandheldARInputDevice>/deviceRotation,<XRHMD>/centerEyeRotation",
-                expectedControlType: "Quaternion"));
+            // Controlador directo de pose: lee devicePosition/deviceRotation del
+            // dispositivo AR de Input System y, como respaldo, la API XR clásica.
+            // Se aplica en cada frame ANTES de renderizar, así que ni el vídeo ni
+            // los objetos quedan pegados a la pantalla cuando ARCore mueve el mapa.
+            var controlPose = camGo.AddComponent<ARCameraPose>();
+            controlPose.camara = cam;
 
             origen.Camera = cam;
 

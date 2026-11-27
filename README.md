@@ -41,15 +41,19 @@ creaba solo en memoria, no se guardaba como asset y la referencia del prefab que
 como asset con `Sprites/Default` (siempre incluido) y color cian semitransparente; el reticle y el
 proyectil usan el mismo shader.
 
-**Profundidad real y actualización continua.** La cámara usa `TrackedPoseDriver` (Input System) con
-enlaces a `devicePosition`/`deviceRotation` de ARCore y a `centerEyePosition`/`centerEyeRotation`
-como respaldo; además se conserva el `ARPoseDriver` clásico. Así la pose del teléfono se aplica en
-cada frame y lo virtual no queda pegado a la pantalla mientras el vídeo avanza. Cada calavera guarda
-el plano AR al que pertenece y recalcula su posición desde un punto local en cada `Update`: si ARCore
-corrige el plano o la sesión se re-localiza, la calavera sigue anclada al sitio físico. Para que Input System
-recibiera los eventos XR se cambió `activeInputHandler` a `Both`, manteniendo a la vez la entrada
-táctil clásica que usa el juego. El HUD incluye una tercera línea `CAM x y z` con la posición de la
-cámara para comprobar en el teléfono que la pose cambia al moverlo.
+**Profundidad real y actualización continua.** Tras comprobar en el dispositivo que ni
+`TrackedPoseDriver` ni `ARPoseDriver` movían la cámara virtual, se sustituyeron por un controlador
+propio (`Assets/Scripts/ARCameraPose.cs`). Este lee directamente `devicePosition`/`deviceRotation`
+del dispositivo `HandheldARInputDevice` de ARCore, prueba después `centerEyePosition`/
+`centerEyeRotation` y, como último respaldo, la API XR clásica (`InputDevices` / `CommonUsages`).
+La pose se aplica como transform local de la cámara en `LateUpdate` y en `onBeforeRender`, es decir,
+en cada frame antes de dibujar. Así la vista sigue al teléfono y lo virtual no queda pegado a la
+pantalla mientras el vídeo avanza. Cada calavera guarda el plano AR al que pertenece y recalcula su
+posición desde un punto local en cada `Update`: si ARCore corrige el plano o la sesión se
+re-localiza, la calavera sigue anclada al sitio físico. Para que Input System pudiera enumerar el
+dispositivo XR se cambió `activeInputHandler` a `Both`, manteniendo también la entrada táctil clásica.
+El HUD incluye `CAM x y z` y una línea `POSE origen · muestras` para verificar en el teléfono que la
+pose cambia al moverlo.
 
 ## Tecnología usada
 

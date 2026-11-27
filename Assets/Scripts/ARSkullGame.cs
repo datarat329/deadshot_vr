@@ -73,6 +73,7 @@ namespace DeadShotAR
         Texture2D texPanel;
         Texture2D texBoton;
         Material materialRayo;
+        ARCameraPose controlPose;
 
         void Awake()
         {
@@ -83,6 +84,7 @@ namespace DeadShotAR
             if (!sesionAR) sesionAR = FindAnyObjectByType<ARSession>();
             if (!raycastManager) raycastManager = FindAnyObjectByType<ARRaycastManager>();
             if (!planeManager) planeManager = FindAnyObjectByType<ARPlaneManager>();
+            if (!controlPose) controlPose = FindAnyObjectByType<ARCameraPose>();
 
             if (!prefabCalavera)
                 Debug.LogWarning("[DeadShot] Falta el prefab de calavera; se creará una de reserva.");
@@ -640,7 +642,7 @@ namespace DeadShotAR
                 color = new Color(1f, 0.45f, 0.45f);
             }
 
-            GUI.Box(new Rect(invAncho - 244f, 86f, 230f, 66f), "", estiloPanel);
+            GUI.Box(new Rect(invAncho - 244f, 86f, 230f, 86f), "", estiloPanel);
             var estilo = new GUIStyle(estiloIndicador) { alignment = TextAnchor.MiddleRight };
             estilo.normal.textColor = color;
             GUI.Label(new Rect(invAncho - 238f, 88f, 218f, 22f), texto, estilo);
@@ -657,6 +659,10 @@ namespace DeadShotAR
                     "CAM " + p.x.ToString("F2") + " " + p.y.ToString("F2") + " " + p.z.ToString("F2"),
                     estiloIndicadorDetalle);
             }
+
+            string pose = controlPose ? controlPose.Diagnostico : "SIN CONTROL DE POSE";
+            if (pose.Length > 30) pose = pose.Substring(0, 30);
+            GUI.Label(new Rect(invAncho - 238f, 150f, 218f, 18f), pose, estiloIndicadorDetalle);
         }
 
         void DibujarCarga(float ancho, float alto)

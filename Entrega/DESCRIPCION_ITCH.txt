@@ -10,6 +10,7 @@ CÓMO JUGAR
 - Toca una calavera para lanzar un hechizo. Cada acierto vale 25 puntos. Al destruirla, su zona queda libre.
 - Tienes 14 hechizos y 90 segundos. El HUD muestra ZONAS y EN JUEGO para que sepas cuántas hay.
 - Al moverte, las calaveras conservan su profundidad: siguen ancladas al plano real donde aparecieron.
+- La cámara sigue la pose del teléfono en cada frame mediante lectura directa de ARCore.
 
 NECESITA
 - Teléfono Android compatible con ARCore.
