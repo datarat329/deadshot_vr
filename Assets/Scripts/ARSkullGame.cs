@@ -642,7 +642,7 @@ namespace DeadShotAR
                 color = new Color(1f, 0.45f, 0.45f);
             }
 
-            GUI.Box(new Rect(invAncho - 244f, 86f, 230f, 86f), "", estiloPanel);
+            GUI.Box(new Rect(invAncho - 244f, 86f, 230f, 106f), "", estiloPanel);
             var estilo = new GUIStyle(estiloIndicador) { alignment = TextAnchor.MiddleRight };
             estilo.normal.textColor = color;
             GUI.Label(new Rect(invAncho - 238f, 88f, 218f, 22f), texto, estilo);
@@ -663,6 +663,13 @@ namespace DeadShotAR
             string pose = controlPose ? controlPose.Diagnostico : "SIN CONTROL DE POSE";
             if (pose.Length > 30) pose = pose.Substring(0, 30);
             GUI.Label(new Rect(invAncho - 238f, 150f, 218f, 18f), pose, estiloIndicadorDetalle);
+
+            if (controlPose)
+            {
+                string detallePose = controlPose.DiagnosticoDetallado;
+                if (detallePose.Length > 38) detallePose = detallePose.Substring(0, 38);
+                GUI.Label(new Rect(invAncho - 238f, 168f, 218f, 18f), detallePose, estiloIndicadorDetalle);
+            }
         }
 
         void DibujarCarga(float ancho, float alto)

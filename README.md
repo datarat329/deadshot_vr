@@ -60,7 +60,11 @@ en AR Foundation 6: inicia el `XRInputSubsystem` que publica `devicePosition`/`d
 él, `ARSession` y la detección de planos funcionan (por eso se veían las zonas), pero no existe
 dispositivo de pose y la cámara virtual queda en cero. La escena generada ahora sigue la jerarquía
 oficial `XR Origin > Camera Offset > Main Camera`, con `ARInputManager` en `XR Origin` y el controlador
-directo de pose en la cámara. No se requiere modo simulado, giroscopio ni marcadores impresos.
+directo de pose en la cámara. El controlador también fuerza el registro del layout
+`HandheldARInputDevice` en `SubsystemRegistration` (antes de que ARCore lo intente en
+`BeforeSceneLoad`) y reactiva `ARInputManager` desde `Start` si se creó antes de que existiera el loader.
+El HUD añade una línea `DIAG disp=… xr=… sub=… mgr=…` para identificar cualquier fallo restante.
+No se requiere modo simulado, giroscopio ni marcadores impresos.
 
 ## Tecnología usada
 
