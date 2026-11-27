@@ -625,7 +625,8 @@ PlayerSettings:
   webWasm2023: 1
   webEnableSubmoduleStrippingCompatibility: 0
   webProgressiveAssetLoading: 0
-  scriptingDefineSymbols: {}
+  scriptingDefineSymbols:
+    Android: ENABLE_VR
   additionalCompilerArguments: {}
   platformArchitecture: {}
   scriptingBackend:

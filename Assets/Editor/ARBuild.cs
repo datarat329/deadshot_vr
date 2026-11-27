@@ -9,6 +9,8 @@ using UnityEditor.SceneManagement;
 using UnityEditor.XR.Management;
 using UnityEditor.XR.Management.Metadata;
 using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.XR;
 using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
 using UnityEngine.XR.ARCore;
@@ -40,6 +42,7 @@ namespace DeadShotAR.Editor
             Debug.Log("[DeadShot AR] Configurando Android...");
             ConfigurarAndroid();
             HabilitarARCore();
+            AsegurarDefineVR();
             GenerarEscena();
 
             var opciones = new BuildPlayerOptions
@@ -117,6 +120,24 @@ namespace DeadShotAR.Editor
             PlayerSettings.allowedAutorotateToLandscapeRight = false;
         }
 
+        /// <summary>
+        /// ARCore solo registra su dispositivo de entrada XR (HandheldARInputDevice)
+        /// cuando ENABLE_VR está definido. Sin ese símbolo, TrackedPoseDriver no
+        /// recibe la pose del teléfono y la cámara virtual se queda quieta.
+        /// </summary>
+        static void AsegurarDefineVR()
+        {
+            string simbolos = PlayerSettings.GetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android);
+            var lista = new System.Collections.Generic.List<string>(
+                simbolos.Split(new[] { ';' }, System.StringSplitOptions.RemoveEmptyEntries));
+            if (!lista.Contains("ENABLE_VR"))
+            {
+                lista.Add("ENABLE_VR");
+                PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android,
+                    string.Join(";", lista));
+            }
+        }
+
         static void HabilitarARCore()
         {
             const string rutaGeneral = "Assets/XR/Settings/XRGeneralSettingsPerBuildTarget.asset";
@@ -188,7 +209,29 @@ namespace DeadShotAR.Editor
             camGo.AddComponent<AudioListener>();
             camGo.AddComponent<ARCameraManager>();
             camGo.AddComponent<ARCameraBackground>();
+
+            // AR Foundation 6 mueve la cámara con TrackedPoseDriver (Input System).
+            // El compatibilidad con la entrada XR clásica se mantiene como respaldo:
+            // si el dispositivo de Input System no se registra, ARPoseDriver sigue
+            // moviendo la cámara. Sin ninguno de los dos, el vídeo avanza pero los
+            // objetos quedan pegados a la pantalla (sin tridimensionalidad).
+#pragma warning disable CS0618
             camGo.AddComponent<ARPoseDriver>();
+#pragma warning restore CS0618
+
+            var poseDriver = camGo.AddComponent<TrackedPoseDriver>();
+            // ARCore expone devicePosition/deviceRotation; otros proveedores XR
+            // usan centerEyePosition/centerEyeRotation. Se enlazan las dos rutas
+            // para que la cámara siga al teléfono en cualquier caso.
+            poseDriver.positionInput = new InputActionProperty(new InputAction(
+                name: "Posicion del dispositivo", type: InputActionType.Value,
+                binding: "<HandheldARInputDevice>/devicePosition,<XRHMD>/centerEyePosition",
+                expectedControlType: "Vector3"));
+            poseDriver.rotationInput = new InputActionProperty(new InputAction(
+                name: "Rotacion del dispositivo", type: InputActionType.Value,
+                binding: "<HandheldARInputDevice>/deviceRotation,<XRHMD>/centerEyeRotation",
+                expectedControlType: "Quaternion"));
+
             origen.Camera = cam;
 
             var raycasts = origenGo.AddComponent<ARRaycastManager>();

@@ -39,6 +39,13 @@ creaba solo en memoria, no se guardaba como asset y la referencia del prefab que
 como asset con `Sprites/Default` (siempre incluido) y color cian semitransparente; el reticle y el
 proyectil usan el mismo shader.
 
+**Profundidad real y actualización continua.** La cámara usa `TrackedPoseDriver` (Input System) con
+enlaces a `devicePosition`/`deviceRotation` de ARCore y a `centerEyePosition`/`centerEyeRotation`
+como respaldo; además se conserva el `ARPoseDriver` clásico. Así la pose del teléfono se aplica en
+cada frame y lo virtual no queda pegado a la pantalla mientras el vídeo avanza. Cada calavera guarda
+el plano AR al que pertenece y recalcula su posición desde un punto local en cada `Update`: si ARCore
+corrige el plano o la sesión se re-localiza, la calavera sigue anclada al sitio físico.
+
 ## Tecnología usada
 
 - Unity 6000.6.4f1

@@ -36,6 +36,13 @@ namespace DeadShotAR
         readonly List<Vector3> posicionesCalaveras = new List<Vector3>();
         readonly List<ARRaycastHit> impactosAR = new List<ARRaycastHit>();
 
+        /// <summary>Candidato de spawn con el plano real al que pertenece.</summary>
+        struct ZonaCandidata
+        {
+            public Vector3 posicion;
+            public ARPlane plano;
+        }
+
         EstadoJuego estado;
         string estadoCarga = "Preparando DeadShot...";
         string estadoARDetalle = "Sin verificar";
@@ -222,7 +229,7 @@ namespace DeadShotAR
         /// </summary>
         void CrearCalaveraBuscandoPlano()
         {
-            var candidatas = new List<Vector3>();
+            var candidatas = new List<ZonaCandidata>();
 
             // 1) Puntos sobre los planos detectados por ARCore.
             if (planeManager != null && camara != null)
@@ -240,7 +247,11 @@ namespace DeadShotAR
                             Random.Range(-plano.extents.x * 0.6f, plano.extents.x * 0.6f),
                             0f,
                             Random.Range(-plano.extents.y * 0.6f, plano.extents.y * 0.6f));
-                        candidatas.Add(plano.transform.TransformPoint(local));
+                        candidatas.Add(new ZonaCandidata
+                        {
+                            posicion = plano.transform.TransformPoint(local),
+                            plano = plano
+                        });
                     }
                 }
             }
@@ -256,7 +267,11 @@ namespace DeadShotAR
                     impactosAR.Clear();
                     if (raycastManager.Raycast(punto, impactosAR, TrackableType.PlaneWithinPolygon) &&
                         impactosAR.Count > 0)
-                        candidatas.Add(impactosAR[0].pose.position);
+                        candidatas.Add(new ZonaCandidata
+                        {
+                            posicion = impactosAR[0].pose.position,
+                            plano = impactosAR[0].trackable as ARPlane
+                        });
                 }
             }
 
@@ -264,17 +279,17 @@ namespace DeadShotAR
             for (int i = candidatas.Count - 1; i > 0; i--)
             {
                 int j = Random.Range(0, i + 1);
-                Vector3 temporal = candidatas[i];
+                ZonaCandidata temporal = candidatas[i];
                 candidatas[i] = candidatas[j];
                 candidatas[j] = temporal;
             }
 
             foreach (var candidata in candidatas)
             {
-                float dist = Vector3.Distance(candidata, camara.transform.position);
+                float dist = Vector3.Distance(candidata.posicion, camara.transform.position);
                 if (dist < 0.8f || dist > 6f) continue;
-                if (ZonaOcupada(candidata)) continue;
-                InstanciarCalavera(candidata);
+                if (ZonaOcupada(candidata.posicion)) continue;
+                InstanciarCalavera(candidata.posicion, candidata.plano);
                 return;
             }
 
@@ -311,7 +326,7 @@ namespace DeadShotAR
             return adelante.normalized;
         }
 
-        void InstanciarCalavera(Vector3 posicion)
+        void InstanciarCalavera(Vector3 posicion, ARPlane plano = null)
         {
             var contenedor = new GameObject("CalaveraFlotante");
             contenedor.transform.position = posicion + Vector3.up * 0.38f;
@@ -321,7 +336,7 @@ namespace DeadShotAR
             col.center = Vector3.zero;
 
             var script = contenedor.AddComponent<FloatingSkull>();
-            script.Configurar(this, contenedor.transform.position, Random.Range(0f, 6.28f));
+            script.Configurar(this, posicion, Random.Range(0f, 6.28f), plano);
 
             GameObject modelo = prefabCalavera
                 ? Instantiate(prefabCalavera, contenedor.transform)
@@ -337,9 +352,9 @@ namespace DeadShotAR
             modelo.transform.position += contenedor.transform.position - b.center;
 
             calaveras.Add(script);
-            // Guardamos la misma posición que FloatingSkull usa como base, para
-            // liberar exactamente esa zona cuando la calavera sea destruida.
-            posicionesCalaveras.Add(contenedor.transform.position);
+            // Guardamos la posición de la zona (sin la altura flotante), que es
+            // la misma que FloatingSkull reporta al liberar la zona.
+            posicionesCalaveras.Add(posicion);
             generadas++;
         }
 
