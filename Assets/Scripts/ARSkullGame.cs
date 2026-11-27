@@ -642,7 +642,7 @@ namespace DeadShotAR
                 color = new Color(1f, 0.45f, 0.45f);
             }
 
-            GUI.Box(new Rect(invAncho - 244f, 86f, 230f, 106f), "", estiloPanel);
+            GUI.Box(new Rect(invAncho - 244f, 86f, 230f, 124f), "", estiloPanel);
             var estilo = new GUIStyle(estiloIndicador) { alignment = TextAnchor.MiddleRight };
             estilo.normal.textColor = color;
             GUI.Label(new Rect(invAncho - 238f, 88f, 218f, 22f), texto, estilo);
@@ -669,6 +669,10 @@ namespace DeadShotAR
                 string detallePose = controlPose.DiagnosticoDetallado;
                 if (detallePose.Length > 38) detallePose = detallePose.Substring(0, 38);
                 GUI.Label(new Rect(invAncho - 238f, 168f, 218f, 18f), detallePose, estiloIndicadorDetalle);
+
+                string features = controlPose.DiagnosticoDetallado2;
+                if (features.Length > 38) features = features.Substring(0, 38);
+                GUI.Label(new Rect(invAncho - 238f, 186f, 218f, 18f), features, estiloIndicadorDetalle);
             }
         }
 

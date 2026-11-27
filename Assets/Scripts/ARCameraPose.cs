@@ -64,6 +64,35 @@ namespace DeadShotAR
             }
         }
 
+        /// <summary>Features reales que expone el dispositivo XR de CenterEye.</summary>
+        public string DiagnosticoDetallado2
+        {
+            get
+            {
+                dispositivosXR.Clear();
+                InputDevices.GetDevicesAtXRNode(XRNode.CenterEye, dispositivosXR);
+                if (dispositivosXR.Count == 0) return "DEV sin dispositivo XR";
+
+                var d = dispositivosXR[0];
+                string features = "";
+                if (d.TryGetFeatureValue(UnityEngine.XR.CommonUsages.devicePosition, out _)) features += "P";
+                if (d.TryGetFeatureValue(UnityEngine.XR.CommonUsages.centerEyePosition, out _)) features += "C";
+                if (d.TryGetFeatureValue(UnityEngine.XR.CommonUsages.leftEyePosition, out _)) features += "L";
+                if (d.TryGetFeatureValue(UnityEngine.XR.CommonUsages.rightEyePosition, out _)) features += "R";
+                if (d.TryGetFeatureValue(UnityEngine.XR.CommonUsages.deviceRotation, out _)) features += "p";
+                if (d.TryGetFeatureValue(UnityEngine.XR.CommonUsages.centerEyeRotation, out _)) features += "c";
+                if (d.TryGetFeatureValue(UnityEngine.XR.CommonUsages.leftEyeRotation, out _)) features += "l";
+                if (d.TryGetFeatureValue(UnityEngine.XR.CommonUsages.rightEyeRotation, out _)) features += "r";
+                if (features.Length == 0) features = "NADA";
+
+                InputTrackingState estado = InputTrackingState.None;
+                if (d.TryGetFeatureValue(UnityEngine.XR.CommonUsages.trackingState, out estado))
+                    features += " T" + (int)estado;
+
+                return "DEV " + d.name + " [" + features + "]";
+            }
+        }
+
 #if ENABLE_INPUT_SYSTEM
         /// <summary>
         /// ARCore registra su dispositivo de Input System en BeforeSceneLoad, pero
@@ -124,6 +153,25 @@ namespace DeadShotAR
             if (!camara) camara = Camera.main;
             if (!camara) return;
 
+#if ENABLE_INPUT_SYSTEM
+            // La configuración oficial de AR Foundation usa TrackedPoseDriver.
+            // Si sus acciones ya están resueltas, es la fuente autorizada y no
+            // debemos sobrescribir la transformación desde aquí.
+            var tpd = camara.GetComponent<UnityEngine.InputSystem.XR.TrackedPoseDriver>();
+            if (tpd != null)
+            {
+                var accionPosicion = tpd.positionInput.action;
+                var accionRotacion = tpd.rotationInput.action;
+                if (accionPosicion != null && accionRotacion != null &&
+                    accionPosicion.controls.Count > 0 && accionRotacion.controls.Count > 0)
+                {
+                    fuente = "POSE TPD";
+                    muestras++;
+                    return;
+                }
+            }
+#endif
+
             Vector3 posicion;
             Quaternion rotacion;
             string origen;
@@ -154,15 +202,30 @@ namespace DeadShotAR
                 InputControl<Vector3> controlPosicion = null;
                 InputControl<Quaternion> controlRotacion = null;
 
+                string idDispositivo = (dispositivo.name + " " + dispositivo.layout).ToLowerInvariant();
+                bool esDispositivoAR = idDispositivo.Contains("ar") || idDispositivo.Contains("xr") ||
+                                       idDispositivo.Contains("hmd") || idDispositivo.Contains("handheld") ||
+                                       idDispositivo.Contains("head") || idDispositivo.Contains("eye");
+
                 for (int c = 0; c < controles.Count; c++)
                 {
                     var control = controles[c];
-                    string ruta = control.path;
-                    if (controlPosicion == null &&
-                        (ruta.EndsWith("/devicePosition") || ruta.EndsWith("/centerEyePosition")))
+                    string ruta = control.path ?? "";
+                    string nombre = control.name ?? "";
+                    string texto = ruta + " " + nombre;
+
+                    if (controlPosicion == null && control is InputControl<Vector3> &&
+                        (texto.IndexOf("devicePosition", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                         texto.IndexOf("centerEyePosition", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                         texto.IndexOf("eyePosition", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                         (esDispositivoAR && texto.IndexOf("position", StringComparison.OrdinalIgnoreCase) >= 0)))
                         controlPosicion = control as InputControl<Vector3>;
-                    else if (controlRotacion == null &&
-                        (ruta.EndsWith("/deviceRotation") || ruta.EndsWith("/centerEyeRotation")))
+
+                    if (controlRotacion == null && control is InputControl<Quaternion> &&
+                        (texto.IndexOf("deviceRotation", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                         texto.IndexOf("centerEyeRotation", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                         texto.IndexOf("eyeRotation", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                         (esDispositivoAR && texto.IndexOf("rotation", StringComparison.OrdinalIgnoreCase) >= 0)))
                         controlRotacion = control as InputControl<Quaternion>;
                 }
 
@@ -229,10 +292,14 @@ namespace DeadShotAR
         {
             bool hayPosicion =
                 dispositivo.TryGetFeatureValue(UnityEngine.XR.CommonUsages.devicePosition, out posicion) ||
-                dispositivo.TryGetFeatureValue(UnityEngine.XR.CommonUsages.centerEyePosition, out posicion);
+                dispositivo.TryGetFeatureValue(UnityEngine.XR.CommonUsages.centerEyePosition, out posicion) ||
+                dispositivo.TryGetFeatureValue(UnityEngine.XR.CommonUsages.leftEyePosition, out posicion) ||
+                dispositivo.TryGetFeatureValue(UnityEngine.XR.CommonUsages.rightEyePosition, out posicion);
             bool hayRotacion =
                 dispositivo.TryGetFeatureValue(UnityEngine.XR.CommonUsages.deviceRotation, out rotacion) ||
-                dispositivo.TryGetFeatureValue(UnityEngine.XR.CommonUsages.centerEyeRotation, out rotacion);
+                dispositivo.TryGetFeatureValue(UnityEngine.XR.CommonUsages.centerEyeRotation, out rotacion) ||
+                dispositivo.TryGetFeatureValue(UnityEngine.XR.CommonUsages.leftEyeRotation, out rotacion) ||
+                dispositivo.TryGetFeatureValue(UnityEngine.XR.CommonUsages.rightEyeRotation, out rotacion);
             return hayPosicion && hayRotacion;
         }
     }

@@ -41,30 +41,41 @@ creaba solo en memoria, no se guardaba como asset y la referencia del prefab que
 como asset con `Sprites/Default` (siempre incluido) y color cian semitransparente; el reticle y el
 proyectil usan el mismo shader.
 
-**Profundidad real y actualización continua.** Tras comprobar en el dispositivo que ni
-`TrackedPoseDriver` ni `ARPoseDriver` movían la cámara virtual, se sustituyeron por un controlador
-propio (`Assets/Scripts/ARCameraPose.cs`). Este lee directamente `devicePosition`/`deviceRotation`
-del dispositivo `HandheldARInputDevice` de ARCore, prueba después `centerEyePosition`/
-`centerEyeRotation` y, como último respaldo, la API XR clásica (`InputDevices` / `CommonUsages`).
-La pose se aplica como transform local de la cámara en `LateUpdate` y en `onBeforeRender`, es decir,
-en cada frame antes de dibujar. Así la vista sigue al teléfono y lo virtual no queda pegado a la
-pantalla mientras el vídeo avanza. Cada calavera guarda el plano AR al que pertenece y recalcula su
-posición desde un punto local en cada `Update`: si ARCore corrige el plano o la sesión se
-re-localiza, la calavera sigue anclada al sitio físico. Para que Input System pudiera enumerar el
-dispositivo XR se cambió `activeInputHandler` a `Both`, manteniendo también la entrada táctil clásica.
-El HUD incluye `CAM x y z` y una línea `POSE origen · muestras` para verificar en el teléfono que la
-pose cambia al moverlo.
+**Profundidad real y actualización continua.** La cámara usa la configuración **oficial de AR
+Foundation para móvil**: el menú `GameObject > XR > XR Origin (Mobile AR)` crea un
+`TrackedPoseDriver` (Input System) con dos enlaces por señal:
 
-**Causa raíz del fallo `SIN POSE`:** la escena no tenía `ARInputManager`. Ese componente es obligatorio
-en AR Foundation 6: inicia el `XRInputSubsystem` que publica `devicePosition`/`deviceRotation`. Sin
-él, `ARSession` y la detección de planos funcionan (por eso se veían las zonas), pero no existe
-dispositivo de pose y la cámara virtual queda en cero. La escena generada ahora sigue la jerarquía
-oficial `XR Origin > Camera Offset > Main Camera`, con `ARInputManager` en `XR Origin` y el controlador
-directo de pose en la cámara. El controlador también fuerza el registro del layout
-`HandheldARInputDevice` en `SubsystemRegistration` (antes de que ARCore lo intente en
-`BeforeSceneLoad`) y reactiva `ARInputManager` desde `Start` si se creó antes de que existiera el loader.
-El HUD añade una línea `DIAG disp=… xr=… sub=… mgr=…` para identificar cualquier fallo restante.
-No se requiere modo simulado, giroscopio ni marcadores impresos.
+- posición: `<XRHMD>/centerEyePosition` y `<HandheldARInputDevice>/devicePosition`;
+- rotación: `<XRHMD>/centerEyeRotation` y `<HandheldARInputDevice>/deviceRotation`.
+
+Esa configuración está tomada de `XROriginCreateUtil.CreateARMainCamera()` en el paquete
+`com.unity.xr.arfoundation@6.7.1`, que es exactamente lo que Unity genera para sus proyectos de
+ejemplo. El componente se actualiza en `UpdateAndBeforeRender`, con `trackingType =
+RotationAndPosition` y `ignoreTrackingState = false`, por lo que la cámara sigue la pose real de
+ARCore en cada frame antes de renderizar. `XROrigin.CameraYOffset` se deja en `0` siguiendo la
+recomendación de la documentación oficial, para no añadir una altura artificial.
+
+Tras comparar con el repositorio oficial `Unity-Technologies/arfoundation-samples`, se conservó
+también `ARInputManager` en `XR Origin` (necesario para iniciar el `XRInputSubsystem`), el registro
+forzado del layout `HandheldARInputDevice` en `SubsystemRegistration` y el reinicio de
+`ARInputManager` si se creó antes de que existiera el loader. `Assets/Scripts/ARCameraPose.cs` ya no
+sobrescribe la cámara cuando `TrackedPoseDriver` tiene sus acciones resueltas: solo sirve como
+respaldo y para mostrar el diagnóstico en pantalla (`POSE`, `CAM`, `DIAG` y `DEV`).
+
+Cada calavera guarda el plano AR al que pertenece y recalcula su posición desde un punto local en
+cada `Update`: si ARCore corrige el plano o la sesión se re-localiza, la calavera sigue anclada al
+sitio físico. Para que Input System pudiera enumerar el dispositivo XR se cambió `activeInputHandler`
+a `Both`, manteniendo también la entrada táctil clásica y `ENABLE_VR` en Android. No se requiere modo
+simulado, giroscopio ni marcadores impresos.
+
+**Fuentes externas validadas**
+
+- Documentación oficial de AR Foundation 6.7 — *XR Origin component*:
+  https://docs.unity3d.com/Packages/com.unity.xr.arfoundation@6.7/manual/features/device-tracking/xr-origin.html
+- Repositorio oficial de ejemplos de Unity — `arfoundation-samples`:
+  https://github.com/Unity-Technologies/arfoundation-samples
+- Generador oficial de cámara AR (`XROriginCreateUtil.cs`, incluido en el paquete
+  `com.unity.xr.arfoundation@6.7.1` instalado en `Library/PackageCache`).
 
 ## Tecnología usada
 

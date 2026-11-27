@@ -9,6 +9,8 @@ using UnityEditor.SceneManagement;
 using UnityEditor.XR.Management;
 using UnityEditor.XR.Management.Metadata;
 using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.XR;
 using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
 using UnityEngine.XR.ARCore;
@@ -205,6 +207,9 @@ namespace DeadShotAR.Editor
             var offsetGo = new GameObject("Camera Offset");
             offsetGo.transform.SetParent(origenGo.transform, false);
             origen.CameraFloorOffsetObject = offsetGo;
+            // Recomendación oficial de AR Foundation: sin desplazamiento de altura
+            // añadido. La pose del dispositivo llega directamente desde ARCore.
+            origen.CameraYOffset = 0f;
 
             var camGo = new GameObject("Main Camera");
             camGo.tag = "MainCamera";
@@ -219,10 +224,26 @@ namespace DeadShotAR.Editor
             camGo.AddComponent<ARCameraManager>();
             camGo.AddComponent<ARCameraBackground>();
 
-            // Controlador directo de pose: lee devicePosition/deviceRotation del
-            // dispositivo AR de Input System y, como respaldo, la API XR clásica.
-            // Se aplica en cada frame ANTES de renderizar, así que ni el vídeo ni
-            // los objetos quedan pegados a la pantalla cuando ARCore mueve el mapa.
+            // Configuración EXACTA del menú oficial "XR Origin (Mobile AR)" de
+            // AR Foundation (XROriginCreateUtil.CreateARMainCamera): un
+            // TrackedPoseDriver con dos enlaces por eje, uno genérico XRHMD y
+            // otro específico de HandheldARInputDevice. Es la ruta que Unity
+            // usa en sus ejemplos oficiales y la que mueve la cámara con ARCore.
+            var tpd = camGo.AddComponent<TrackedPoseDriver>();
+            var posicion = new InputAction("Position",
+                binding: "<XRHMD>/centerEyePosition", expectedControlType: "Vector3");
+            posicion.AddBinding("<HandheldARInputDevice>/devicePosition");
+            var rotacion = new InputAction("Rotation",
+                binding: "<XRHMD>/centerEyeRotation", expectedControlType: "Quaternion");
+            rotacion.AddBinding("<HandheldARInputDevice>/deviceRotation");
+            tpd.positionInput = new InputActionProperty(posicion);
+            tpd.rotationInput = new InputActionProperty(rotacion);
+            tpd.trackingType = TrackedPoseDriver.TrackingType.RotationAndPosition;
+            tpd.updateType = TrackedPoseDriver.UpdateType.UpdateAndBeforeRender;
+            tpd.ignoreTrackingState = false;
+
+            // Diagnóstico del HUD. Ya no mueve la cámara si TrackedPoseDriver
+            // tiene sus acciones resueltas; solo informa del origen de la pose.
             var controlPose = camGo.AddComponent<ARCameraPose>();
             controlPose.camara = cam;
 
