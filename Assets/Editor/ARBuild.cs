@@ -195,9 +195,20 @@ namespace DeadShotAR.Editor
             var origenGo = new GameObject("XR Origin");
             var origen = origenGo.AddComponent<XROrigin>();
 
-            var camGo = new GameObject("Camera");
+            // SIN ESTE COMPONENTE NO HAY POSE: ARInputManager inicia el
+            // XRInputSubsystem. La sesión y los planos pueden funcionar, pero
+            // TrackedPoseDriver no recibe devicePosition/deviceRotation y la
+            // cámara virtual queda fija. Es obligatorio en AR Foundation 6.
+            origenGo.AddComponent<ARInputManager>();
+
+            // Jerarquía oficial: XR Origin > Camera Offset > Main Camera.
+            var offsetGo = new GameObject("Camera Offset");
+            offsetGo.transform.SetParent(origenGo.transform, false);
+            origen.CameraFloorOffsetObject = offsetGo;
+
+            var camGo = new GameObject("Main Camera");
             camGo.tag = "MainCamera";
-            camGo.transform.SetParent(origenGo.transform, false);
+            camGo.transform.SetParent(offsetGo.transform, false);
             var cam = camGo.AddComponent<Camera>();
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = Color.black;

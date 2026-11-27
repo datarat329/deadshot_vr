@@ -55,6 +55,13 @@ dispositivo XR se cambió `activeInputHandler` a `Both`, manteniendo también la
 El HUD incluye `CAM x y z` y una línea `POSE origen · muestras` para verificar en el teléfono que la
 pose cambia al moverlo.
 
+**Causa raíz del fallo `SIN POSE`:** la escena no tenía `ARInputManager`. Ese componente es obligatorio
+en AR Foundation 6: inicia el `XRInputSubsystem` que publica `devicePosition`/`deviceRotation`. Sin
+él, `ARSession` y la detección de planos funcionan (por eso se veían las zonas), pero no existe
+dispositivo de pose y la cámara virtual queda en cero. La escena generada ahora sigue la jerarquía
+oficial `XR Origin > Camera Offset > Main Camera`, con `ARInputManager` en `XR Origin` y el controlador
+directo de pose en la cámara. No se requiere modo simulado, giroscopio ni marcadores impresos.
+
 ## Tecnología usada
 
 - Unity 6000.6.4f1
