@@ -293,7 +293,7 @@ namespace DeadShotAR.Editor
             {
                 mat.shader = shader;
             }
-            mat.color = new Color(0.35f, 0.85f, 1f, 0.18f);
+            mat.color = new Color(0.35f, 0.85f, 1f, 0.28f);
             EditorUtility.SetDirty(mat);
 
             var go = new GameObject("PlanoAR");

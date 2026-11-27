@@ -32,7 +32,9 @@ indicador muestra `AR ACTIVO`, `BUSCANDO PLANOS` o `AR NO ACTIVO`, con el motivo
 
 El spawn ya no depende de que el jugador apunte a un punto concreto de la pantalla: el juego recorre
 directamente los planos que ARCore tiene en seguimiento y elige puntos dentro de cada uno. La distancia
-mínima entre zonas es de 1,3 m; por eso no se apilan calaveras en el mismo sitio. El cuadro magenta que
+mínima entre zonas es de 1,3 m; por eso no se apilan calaveras en el mismo sitio. Además, el juego
+escucha `ARPlaneManager.trackablesChanged`, así que intenta generar una calavera en el instante en
+que ARCore añade o actualiza un plano, sin esperar al siguiente sondeo. El cuadro magenta que
 aparecía desplazándose por la parte inferior era la malla de visualización de planos: el material se
 creaba solo en memoria, no se guardaba como asset y la referencia del prefab quedaba vacía
 (`fileID: 0`), así que Unity la pintaba de magenta. Ahora `Assets/Materials/PlanoAR.mat` se guarda
@@ -44,7 +46,10 @@ enlaces a `devicePosition`/`deviceRotation` de ARCore y a `centerEyePosition`/`c
 como respaldo; además se conserva el `ARPoseDriver` clásico. Así la pose del teléfono se aplica en
 cada frame y lo virtual no queda pegado a la pantalla mientras el vídeo avanza. Cada calavera guarda
 el plano AR al que pertenece y recalcula su posición desde un punto local en cada `Update`: si ARCore
-corrige el plano o la sesión se re-localiza, la calavera sigue anclada al sitio físico.
+corrige el plano o la sesión se re-localiza, la calavera sigue anclada al sitio físico. Para que Input System
+recibiera los eventos XR se cambió `activeInputHandler` a `Both`, manteniendo a la vez la entrada
+táctil clásica que usa el juego. El HUD incluye una tercera línea `CAM x y z` con la posición de la
+cámara para comprobar en el teléfono que la pose cambia al moverlo.
 
 ## Tecnología usada
 

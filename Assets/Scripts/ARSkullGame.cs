@@ -93,11 +93,28 @@ namespace DeadShotAR
         void OnEnable()
         {
             ARSession.stateChanged += AlCambiarEstado;
+            if (planeManager) planeManager.trackablesChanged.AddListener(AlCambiarPlanos);
         }
 
         void OnDisable()
         {
             ARSession.stateChanged -= AlCambiarEstado;
+            if (planeManager) planeManager.trackablesChanged.RemoveListener(AlCambiarPlanos);
+        }
+
+        /// <summary>
+        /// Reacción inmediata al escaneo: en cuanto ARCore añade o actualiza un
+        /// plano, intentamos colocar una calavera en esa zona habitable.
+        /// </summary>
+        void AlCambiarPlanos(ARTrackablesChangedEventArgs<ARPlane> cambios)
+        {
+            if (estado != EstadoJuego.Jugando || terminado) return;
+            if (cambios.added.Count == 0 && cambios.updated.Count == 0) return;
+            if (Time.time < siguienteAparicion || calaveras.Count >= 3 || generadas >= calaverasTotales)
+                return;
+
+            CrearCalaveraBuscandoPlano();
+            siguienteAparicion = Time.time + Random.Range(1.4f, 2.2f);
         }
 
         void Start()
@@ -623,7 +640,7 @@ namespace DeadShotAR
                 color = new Color(1f, 0.45f, 0.45f);
             }
 
-            GUI.Box(new Rect(invAncho - 244f, 86f, 230f, 46f), "", estiloPanel);
+            GUI.Box(new Rect(invAncho - 244f, 86f, 230f, 66f), "", estiloPanel);
             var estilo = new GUIStyle(estiloIndicador) { alignment = TextAnchor.MiddleRight };
             estilo.normal.textColor = color;
             GUI.Label(new Rect(invAncho - 238f, 88f, 218f, 22f), texto, estilo);
@@ -631,6 +648,15 @@ namespace DeadShotAR
             string detalle = estadoARDetalle ?? "";
             if (detalle.Length > 34) detalle = detalle.Substring(0, 34);
             GUI.Label(new Rect(invAncho - 238f, 110f, 218f, 20f), detalle, estiloIndicadorDetalle);
+
+            // Diagnóstico visible de que la cámara sigue la pose real del teléfono.
+            if (camara != null)
+            {
+                Vector3 p = camara.transform.position;
+                GUI.Label(new Rect(invAncho - 238f, 130f, 218f, 18f),
+                    "CAM " + p.x.ToString("F2") + " " + p.y.ToString("F2") + " " + p.z.ToString("F2"),
+                    estiloIndicadorDetalle);
+            }
         }
 
         void DibujarCarga(float ancho, float alto)
